@@ -50,10 +50,20 @@ func (NamespaceMetadata) JSONSchemaExtend(s *jsonschema.Schema) {
 	}
 }
 
-// JSONSchemaExtend requires every metadata key.
+// rfc3339Pattern is the form of an RFC 3339 time: it checks the layout, not
+// the ranges, so 2026-02-30T10:00:00Z matches.
+const rfc3339Pattern = `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$`
+
+// JSONSchemaExtend requires every metadata key and an RFC 3339 created-at and
+// updated-at.
 func (Metadata) JSONSchemaExtend(s *jsonschema.Schema) {
 	s.Required = []string{
 		"pr-author", "pr-url", "pr-number", "created-at", "updated-at", "vcs.ref.name", "cicd.pipeline.run.url",
+	}
+	for _, name := range []string{"created-at", "updated-at"} {
+		if p, ok := s.Properties.Get(name); ok {
+			p.Pattern = rfc3339Pattern
+		}
 	}
 }
 

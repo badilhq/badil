@@ -114,8 +114,8 @@ dependencies:
 | `metadata.pr-author` | string | | author of the PR |
 | `metadata.pr-url` | string | | URL of the PR; teardowns match pins to a PR by it |
 | `metadata.pr-number` | string | | number of the PR |
-| `metadata.created-at` | string | | RFC 3339 time the entry was pinned, kept across later pins until it is unpinned |
-| `metadata.updated-at` | string | | RFC 3339 time of the entry's last deploy; the sweep expires a preview by it |
+| `metadata.created-at` | string | | RFC 3339 time the entry was pinned, kept across later pins until it is unpinned; the schema requires the form `2026-05-26T10:00:00Z` (fractional seconds and a `±hh:mm` offset allowed) |
+| `metadata.updated-at` | string | | RFC 3339 time of the entry's last deploy; the sweep expires a preview by it; the schema requires the form `2026-05-26T10:00:00Z` (fractional seconds and a `±hh:mm` offset allowed) |
 | `metadata.vcs.ref.name` | string | | head branch of the PR |
 | `metadata.cicd.pipeline.run.url` | string | | CI run that called `/v1/deploy`; `""` for label deploys |
 | `dependencies` | list | always, may be empty | every dependency of `badil.yaml` (only those the pinned services need when `badil.yaml` declares `needs`), in its order, except one named like a kept pinned entry of a removed service, left out until that entry is dropped |

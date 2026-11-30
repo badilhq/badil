@@ -238,6 +238,45 @@ func TestSweep_ExpiredDeletesAndComments(t *testing.T) {
 	}
 }
 
+func TestSweep_UnparseableUpdatedAtExpires(t *testing.T) {
+	cases := []struct {
+		name      string
+		updatedAt string
+	}{
+		{name: "empty", updatedAt: ""},
+		{name: "date only", updatedAt: "2026-05-26"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := captureLogs(t)
+			f := &fakeAPI{
+				previews: map[string]*preview.Values{"feature-x": values(
+					pin("backend-1", pr42, tc.updatedAt),
+					preview.ServiceEntry{Name: "front"},
+				)},
+				// The PR is open at its branch preview: only rule 2 can delete.
+				prOpen:    map[string]bool{"acme/backend-1#42": true},
+				prHeadRef: map[string]string{"acme/backend-1#42": "feature/x"},
+			}
+			if err := f.sweep(t, ttl); err != nil {
+				t.Fatalf("Sweep: %v", err)
+			}
+			c := f.assertOneCommit(t, "chore(preview): sweep: delete 1, unpin 0, sync 0", "feature-x: delete")
+			wantBody := "## 🧹 Preview: `feature-x`\n\n" +
+				"Preview deleted: no deploy for 168h0m0s.\n\n" +
+				"---\n" + link(c)
+			if len(f.fanOuts) != 1 || f.fanOuts[0].body != wantBody {
+				t.Fatalf("fanOuts = %+v, want one with body:\n%s", f.fanOuts, wantBody)
+			}
+			logs := capture.find(slog.LevelInfo, "preview deleted")
+			if len(logs) != 1 || logs[0]["reason"].String() != "expired" ||
+				logs[0]["last_deploy"].String() != "none" || logs[0]["gitops_commit_url"].String() != commitURL(c) {
+				t.Errorf("preview deleted logs = %v", logs)
+			}
+		})
+	}
+}
+
 func TestSweep_ExpiryCommentFailure(t *testing.T) {
 	capture := captureLogs(t)
 	f := &fakeAPI{
@@ -260,8 +299,12 @@ func TestSweep_NeverExpires(t *testing.T) {
 		vals *preview.Values
 	}{
 		{name: "ttl off", ttl: 0, vals: values(pin("backend-1", pr42, stale))},
-		{name: "unparseable updated-at", ttl: ttl, vals: values(pin("backend-1", pr42, "2026-05-26"))},
 		{name: "recent deploy", ttl: ttl, vals: values(pin("backend-1", pr42, stale), pin("backend-2", pr7, recent))},
+		{
+			name: "unparseable beside a recent deploy",
+			ttl:  ttl,
+			vals: values(pin("backend-1", pr42, ""), pin("backend-2", pr7, recent)),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

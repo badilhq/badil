@@ -475,6 +475,14 @@ func TestLastDeploy(t *testing.T) {
 			}},
 			wantOK: false,
 		},
+		{
+			name: "empty",
+			vals: preview.Values{Services: []preview.ServiceEntry{
+				pinned("backend-1", ""),
+				{Name: "front"},
+			}},
+			wantOK: false,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
