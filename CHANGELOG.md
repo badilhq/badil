@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.1](https://github.com/badilhq/badil/compare/v0.33.0...v0.33.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **examples:** send the target revision when argo cd has none yet ([#177](https://github.com/badilhq/badil/issues/177)) ([ed44090](https://github.com/badilhq/badil/commit/ed440908e55286f2695456c33c0328fad88b4d4e))
+* **lifecycle:** expire a preview whose deploy time is not a valid time ([#175](https://github.com/badilhq/badil/issues/175)) ([c1f14f3](https://github.com/badilhq/badil/commit/c1f14f34b294eb5671a65d33b18925b3b4623c0c))
+
 ## [0.33.0](https://github.com/badilhq/badil/compare/v0.32.0...v0.33.0) (2026-11-27)
 
 
