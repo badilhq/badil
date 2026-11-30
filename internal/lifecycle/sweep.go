@@ -357,12 +357,15 @@ func (p *sweepPlan) afterDelete(ctx context.Context, api SweepAPI, d sweepDelete
 		return
 	}
 	markExpired(ctx, api.Expiry, p.parsePR, d.slug, d.vals, p.states, p.now)
-	last, _ := preview.LastDeploy(d.vals)
+	lastDeploy := "none"
+	if last, ok := preview.LastDeploy(d.vals); ok {
+		lastDeploy = last.Format(time.RFC3339)
+	}
 	slog.InfoContext(ctx, "preview deleted",
 		slog.String("slug", d.slug),
 		slog.String("reason", "expired"),
 		slog.String("gitops_commit_url", res.URL),
-		slog.String("last_deploy", last.Format(time.RFC3339)),
+		slog.String("last_deploy", lastDeploy),
 	)
 	body := preview.BuildExpirySummary(d.slug, p.ttl, res.Subject, res.URL)
 	if fanErr := api.FanOut(ctx, api.Forge, d.vals, body); fanErr != nil {
@@ -417,10 +420,10 @@ func hasPin(vals preview.Values) bool {
 }
 
 // expired reports whether the newest updated-at of vals' pinned entries is
-// before cutoff. A preview without a parseable updated-at never expires.
+// before cutoff. A preview without a parseable updated-at expires.
 func expired(vals preview.Values, cutoff time.Time) bool {
 	last, ok := preview.LastDeploy(vals)
-	return ok && last.Before(cutoff)
+	return !ok || last.Before(cutoff)
 }
 
 // pinnedPRs returns one Target per distinct PR referenced by a pinned entry of

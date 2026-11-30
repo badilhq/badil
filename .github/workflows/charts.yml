@@ -81,7 +81,7 @@ jobs:
                 pr-author: "Y"
                 pr-url: https://github.com/acme/backend-1/pull/42
                 pr-number: "0x1F"
-                created-at: "2026-05-26"
+                created-at: "2026-05-26T10:00:00Z"
                 updated-at: "2026-05-26T10:00:00Z"
                 vcs.ref.name: "on"
                 cicd.pipeline.run.url: https://github.com/acme/backend-1/actions/runs/1
@@ -91,7 +91,7 @@ jobs:
           got=$(echo "$out" | yq -N 'select(.kind == "Application") | .metadata.annotations | (.["preview.badil.dev/pr-author"], .["preview.badil.dev/pr-number"], .["preview.badil.dev/created-at"], .["preview.badil.dev/vcs.ref.name"])')
           want='Y
           0x1F
-          2026-05-26
+          2026-05-26T10:00:00Z
           on'
           if [ "$got" != "$want" ]; then
             echo "::error::metadata annotations do not match the original strings"

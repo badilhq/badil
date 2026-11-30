@@ -64,7 +64,7 @@ The file is deleted. No comment.
 
 This rule applies only when `CLEANUP_TTL` is set. It matches when the newest `updated-at` of the pinned services is older than `CLEANUP_TTL`.
 
-The file is deleted, and its open PRs get a comment saying the preview expired. A pinned service without a parseable `updated-at` never counts, so such a preview never expires.
+The file is deleted, and its open PRs get a comment saying the preview expired. A pinned service without a parseable `updated-at` never counts. A preview none of whose pinned services has one counts as expired. The schema refuses a value not in RFC 3339 form, so only a file written by hand, or one with an out-of-range time such as `2026-02-30T10:00:00Z`, gets here.
 
 #### 3. Closed or moved PRs
 
