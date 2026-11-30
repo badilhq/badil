@@ -35,6 +35,9 @@ notifications:
     # multi-source Application (a dependency with value files), joined with
     # ","; the target that failed to render when the sync status is Unknown;
     # the compared revision when Degraded; otherwise the synced revision.
+    # When Argo CD has not recorded a revision yet, as on a first sync,
+    # revision is the Application's target revision, or its sources' target
+    # revisions joined with ",".
     # status follows the triggers' conditions, in this order: a running sync
     # is progressing, a failed sync at the current target is sync-failed, a
     # Degraded and Synced Application at the current target is degraded, and
@@ -64,7 +67,7 @@ notifications:
               "apiVersion": "badil.dev/v1beta1",
               "preview": "{{ index .app.metadata.labels "app.kubernetes.io/instance" }}",
               "service": "{{ index .app.metadata.labels "app.kubernetes.io/name" }}",
-              "revision": "{{ if .app.spec.sources }}{{ join "," (or .app.status.operationState.syncResult.revisions .app.status.sync.revisions) }}{{ else if eq .app.status.sync.status "Unknown" }}{{ .app.status.sync.comparedTo.source.targetRevision }}{{ else if eq .app.status.health.status "Degraded" }}{{ .app.status.sync.revision }}{{ else }}{{ or .app.status.operationState.syncResult.revision .app.status.sync.revision }}{{ end }}",
+              "revision": "{{ if $multi }}{{ with or (dig "status" "operationState" "syncResult" "revisions" "" .app) (dig "status" "sync" "revisions" "" .app) }}{{ join "," . }}{{ else }}{{ range $i, $s := $multi }}{{ if $i }},{{ end }}{{ dig "targetRevision" "" $s }}{{ end }}{{ end }}{{ else if eq $syncStatus "Unknown" }}{{ or (dig "status" "sync" "comparedTo" "source" "targetRevision" "" .app) (dig "spec" "source" "targetRevision" "" .app) }}{{ else if eq $health "Degraded" }}{{ or (dig "status" "sync" "revision" "" .app) (dig "spec" "source" "targetRevision" "" .app) }}{{ else }}{{ or (dig "status" "operationState" "syncResult" "revision" "" .app) (dig "status" "sync" "revision" "" .app) (dig "spec" "source" "targetRevision" "" .app) }}{{ end }}",
               "status": "{{ $status }}",
               "at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}"
             }
