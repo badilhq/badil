@@ -176,7 +176,7 @@ A renderer reports the status of each service and dependency of a preview to `PO
 | `apiVersion` | `badil.dev/v1beta1` |
 | `preview` | non-empty: the preview slug |
 | `service` | non-empty: a service or dependency `name` of the preview file |
-| `revision` | non-empty: the revision the status is about, stored as given and never parsed. For a source with several revisions (a dependency with `valueFiles`), the revisions joined with `,` |
+| `revision` | non-empty: the revision the status is about, stored as given and never parsed. For a source with several revisions (a dependency with `valueFiles`), the revisions joined with `,`. Until Argo CD has recorded a revision, as on a first sync, it is the Application's target revision, or its sources' target revisions joined with `,`: a branch name for a service that tracks one, `HEAD` for a values source. |
 | `status` | `ready` (synced and healthy), `progressing` (a deploy is running), `degraded` (deployed and unhealthy) or `sync-failed` (the deploy or the render failed) |
 | `at` | RFC 3339: when the renderer observed the status |
 

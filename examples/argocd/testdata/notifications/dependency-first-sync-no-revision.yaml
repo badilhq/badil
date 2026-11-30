@@ -1,0 +1,47 @@
+# Expected results of the triggers in ../../notifications-values.yaml and
+# ../../github-deployments-values.yaml.
+# A first sync of a multi-source dependency is running: Argo CD has
+# recorded no revisions yet.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: feature-x-postgres
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/instance: feature-x
+  annotations:
+    preview.badil.dev/vcs.ref.revision: ""
+    preview.badil.dev/host: ""
+    test.badil.dev/on-preview-deployed: "false"
+    test.badil.dev/on-preview-degraded: "false"
+    test.badil.dev/on-preview-sync-error: "false"
+    test.badil.dev/on-preview-unpinned: "false"
+    test.badil.dev/on-status-progressing: "true"
+    test.badil.dev/on-status-ready: "false"
+    test.badil.dev/on-status-degraded: "false"
+    test.badil.dev/on-status-sync-failed: "false"
+    test.badil.dev/status: "progressing"
+    test.badil.dev/revision: "16.4.2,HEAD"
+spec:
+  project: feature-x
+  sources:
+    - repoURL: oci://registry-1.docker.io/bitnamicharts/postgresql
+      targetRevision: "16.4.2"
+      path: "."
+      helm:
+        releaseName: postgres
+        valueFiles: ["$values/deps/postgres.yaml"]
+    - repoURL: https://github.com/acme/gitops.git
+      targetRevision: HEAD
+      ref: values
+status:
+  health: {status: Progressing}
+  sync:
+    status: OutOfSync
+    comparedTo:
+      sources:
+        - {repoURL: oci://registry-1.docker.io/bitnamicharts/postgresql, targetRevision: "16.4.2"}
+        - {repoURL: https://github.com/acme/gitops.git, targetRevision: HEAD}
+  operationState:
+    phase: Running
