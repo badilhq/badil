@@ -68,7 +68,7 @@ The steps from label to teardown:
 5. badil comments on the PR, with a link per exposed service.
 6. The ApplicationSet sees the new directory. Argo CD renders `preview-apps` and deploys the preview namespace, one Application per service and one per dependency.
 7. Each push to the PR pins the new head SHA, and Argo CD syncs it.
-8. Closing the PR or removing its label unpins its services. When no pin is left, badil deletes the file, and Argo CD prunes the preview.
+8. Closing the PR or removing its label unpins its services. When no pin is left and the preview is not listed in `preview.keep`, badil deletes the file, and Argo CD prunes the preview.
 
 The [cleanup sweep](#cleanup-sweep) catches what events missed. Every step is detailed in [Pull request events](EVENTS.md), [Services and dependencies](SERVICES.md) and [Cleanup and config sync](CLEANUP.md).
 
@@ -142,7 +142,7 @@ Key: [`paths`](CONFIGURATION.md#servicesnamepaths). Rules: [Path filters](SERVIC
 
 The cleanup sweep fixes what missed webhooks leave behind, for example when badil was down or a label was renamed.
 
-It runs in the server every `CLEANUP_INTERVAL`. For each preview, it deletes the file when no service is pinned, or when no deploy happened within `CLEANUP_TTL`. Otherwise it unpins closed PRs, and open PRs whose label moved, conflicts or is gone. It then rewrites every preview it keeps to match `badil.yaml`.
+It runs in the server every `CLEANUP_INTERVAL`. For each preview not listed in `preview.keep`, it deletes the file when no service is pinned, or when no deploy happened within `CLEANUP_TTL`. Otherwise it unpins closed PRs, and open PRs whose label moved, conflicts or is gone. It then rewrites every preview it keeps to match `badil.yaml`.
 
 Rules: [Cleanup sweep](CLEANUP.md#cleanup-sweep).
 

@@ -72,7 +72,7 @@ func (s *Server) previewJSON(v app.PreviewView) api.PreviewJSON {
 	}
 	if updated, ok := preview.LastDeploy(*v.Values); ok {
 		out.UpdatedAt = updated.UTC().Format(time.RFC3339)
-		if s.previewTTL > 0 {
+		if s.previewTTL > 0 && !v.Catalog.Kept(v.Slug) {
 			out.ExpiresAt = updated.Add(s.previewTTL).UTC().Format(time.RFC3339)
 		}
 	}

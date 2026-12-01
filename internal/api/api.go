@@ -33,7 +33,8 @@ type PreviewList struct {
 // PreviewJSON is a preview in the read API: its file in the gitops clone and
 // its status in memory. CreatedAt and UpdatedAt are the oldest created-at and
 // the newest updated-at of its pinned entries, and ExpiresAt is UpdatedAt
-// plus the in-server sweep's TTL; each is omitted when unknown.
+// plus the in-server sweep's TTL; each is omitted when unknown, and ExpiresAt
+// also for a preview listed in preview.keep.
 type PreviewJSON struct {
 	Slug      string             `json:"slug"`
 	CreatedAt string             `json:"createdAt,omitempty"`

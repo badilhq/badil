@@ -36,11 +36,20 @@ type Catalog struct {
 	// a trailing slash. When set, the preview summary links the preview's
 	// Applications in Argo CD. It is empty when absent.
 	ArgoCDURL string
+	// Keep is preview.keep, in file order: the slugs of the previews never
+	// deleted for having no pin or by the cleanup TTL. It is nil when absent.
+	Keep []string
 	// Paths holds services.<name>.paths, for the services that set it: the
 	// doublestar patterns, relative to the service's repository root, of the
 	// files that belong to it. A pull request pins such a service only when
 	// it changes one of them. It plays no part in a preview file's projection.
 	Paths map[string][]string
+}
+
+// Kept reports whether slug is listed in preview.keep. It is false on a nil
+// Catalog.
+func (c *Catalog) Kept(slug string) bool {
+	return c != nil && slices.Contains(c.Keep, slug)
 }
 
 // DefaultLabel is the preview label when preview.label is absent.
@@ -123,6 +132,7 @@ type previewBlock struct {
 	Label       *labelName              `yaml:"label"`
 	MaxPreviews *maxPreviews            `yaml:"maxPreviews"`
 	ArgoCDURL   *argocdURL              `yaml:"argocdURL"`
+	Keep        *keepList               `yaml:"keep"`
 }
 
 type exposeEntry struct {
@@ -168,6 +178,36 @@ func (m *maxPreviews) UnmarshalYAML(n *yaml.Node) error {
 		return malformed("preview.maxPreviews", "must be a positive integer")
 	}
 	*m = maxPreviews(v)
+	return nil
+}
+
+// keepList is preview.keep. It only accepts a YAML sequence of YAML strings,
+// each a slug as preview.Slugify makes it and listed once; a YAML null leaves
+// the field unset.
+type keepList []string
+
+func (k *keepList) UnmarshalYAML(n *yaml.Node) error {
+	const key = "preview.keep"
+	if n.Kind != yaml.SequenceNode {
+		return malformed(key, "must be a list of preview slugs")
+	}
+	out := make(keepList, 0, len(n.Content))
+	for i, e := range n.Content {
+		e = resolveAlias(e)
+		if e.Kind != yaml.ScalarNode || e.Tag != strTag {
+			return malformed(key, "entry %d is not a string", i+1)
+		}
+		if e.Value == "" || preview.Slugify(e.Value) != e.Value {
+			return malformed(key,
+				"entry %q is not a preview slug (lowercase a-z, 0-9 and single dashes, at most %d characters)",
+				e.Value, preview.MaxSlugLen)
+		}
+		if slices.Contains(out, e.Value) {
+			return malformed(key, "entry %q is listed twice", e.Value)
+		}
+		out = append(out, e.Value)
+	}
+	*k = out
 	return nil
 }
 
@@ -285,8 +325,8 @@ func parseDocument(doc *badilFile) (*Catalog, error) {
 	return c, nil
 }
 
-// applyPreviewBlock sets the label, the preview limit and the Argo CD URL of
-// c that the preview block p sets, nothing when p is nil.
+// applyPreviewBlock sets the label, the preview limit, the Argo CD URL and
+// the kept previews of c that the preview block p sets, nothing when p is nil.
 func applyPreviewBlock(c *Catalog, p *previewBlock) {
 	if p == nil {
 		return
@@ -299,6 +339,9 @@ func applyPreviewBlock(c *Catalog, p *previewBlock) {
 	}
 	if p.ArgoCDURL != nil {
 		c.ArgoCDURL = string(*p.ArgoCDURL)
+	}
+	if p.Keep != nil {
+		c.Keep = []string(*p.Keep)
 	}
 }
 

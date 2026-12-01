@@ -60,13 +60,18 @@ func (a SweepAPI) teardownAPI() TeardownAPI {
 //     (syncPreview). A rewrite is recorded and logged; when it changed
 //     the service list or a host, the open PRs' comments are refreshed.
 //
+// Rules 1 and 2 apply only to a preview whose slug the catalog does not keep
+// (preview.keep), and do not run in a pass whose catalog read failed with an
+// error other than ErrNotFound.
+//
 // The rules are decided on the tree each attempt of the operation reads.
 // The states of the PRs pinned in the previews are read before the
 // operation, once per distinct PR: a PR whose state can't be read, or that a
 // retried attempt finds pinned without having been read, keeps its pins
-// until the next sweep. The catalog of the tree gives the preview label and
-// step 4; when it can't be read, a warning is logged, only closed PRs are
-// torn down by rule 3 and step 4 is skipped.
+// until the next sweep. The catalog of the tree gives the preview label,
+// preview.keep and step 4; when it can't be read, a warning is logged, only
+// closed PRs are torn down by rule 3, step 4 is skipped, and rules 1 and 2
+// run only when the error is ErrNotFound.
 //
 // A ttl of 0 disables rule 2. A preview that can't be read or synced is
 // logged and counted, and the sweep goes on; Sweep then returns an error
@@ -202,8 +207,10 @@ func (p *sweepPlan) change(tree Tree) (Summary, error) {
 }
 
 // sweepPreview applies the first matching rule 1-3 to the preview slug of
-// tree, then syncs it when it was kept (step 4). A preview with no values
-// file is skipped. A nil catalog skips rule 3's open-PR cases and step 4.
+// tree, then syncs it when rules 1 and 2 did not delete it (step 4). A
+// preview with no values file is skipped. A slug the catalog keeps skips
+// rules 1 and 2, and a catalog error other than ErrNotFound skips them for
+// every slug. A nil catalog skips rule 3's open-PR cases and step 4.
 func (p *sweepPlan) sweepPreview(tree Tree, slug string, catalog *catalog.Catalog) error {
 	vals, err := tree.GetPreview(slug)
 	if errors.Is(err, ErrNotFound) {
@@ -212,15 +219,18 @@ func (p *sweepPlan) sweepPreview(tree Tree, slug string, catalog *catalog.Catalo
 	if err != nil {
 		return err
 	}
-	if !hasPin(*vals) {
-		tree.DeletePreview(slug)
-		p.deleted = append(p.deleted, sweepDelete{slug: slug, rule: ruleNoPin, vals: *vals})
-		return nil
-	}
-	if p.ttl > 0 && expired(*vals, p.now.Add(-p.ttl)) {
-		tree.DeletePreview(slug)
-		p.deleted = append(p.deleted, sweepDelete{slug: slug, rule: ruleTTL, vals: *vals})
-		return nil
+	catalogRead := p.catalogErr == nil || errors.Is(p.catalogErr, ErrNotFound)
+	if catalogRead && !catalog.Kept(slug) {
+		if !hasPin(*vals) {
+			tree.DeletePreview(slug)
+			p.deleted = append(p.deleted, sweepDelete{slug: slug, rule: ruleNoPin, vals: *vals})
+			return nil
+		}
+		if p.ttl > 0 && expired(*vals, p.now.Add(-p.ttl)) {
+			tree.DeletePreview(slug)
+			p.deleted = append(p.deleted, sweepDelete{slug: slug, rule: ruleTTL, vals: *vals})
+			return nil
+		}
 	}
 	label := ""
 	if catalog != nil {

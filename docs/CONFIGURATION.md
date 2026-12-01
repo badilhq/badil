@@ -57,6 +57,7 @@ dependencies:                   # optional: upstream charts deployed in every pr
 preview:                        # optional: preview label, preview cap, Argo CD link and per-preview URLs (URLs off without domain)
   label: preview                # optional, default "preview": the PR label that creates the preview
   maxPreviews: 10               # optional, default no cap: deploys that would create a preview past it are refused
+  keep: [staging]               # optional: previews never deleted for having no pin or by the TTL
   argocdURL: https://argocd.example.com   # optional: the Argo CD UI; the PR comment links the preview's Applications
   domain: 127.0.0.1.nip.io      # lowercase bare domain: no scheme, no path, no leading or trailing dot
   tls: false                    # optional, default true: https or http in the PR-comment links only
@@ -189,6 +190,21 @@ See [Dependencies and needs](ARCHITECTURE.md#dependencies-and-needs), and how th
 `preview.maxPreviews` must be a YAML integer of at least 1. A string (`"3"`), `0`, a negative number or a float is rejected. A null or empty value means unset. It does not need `preview.domain`.
 
 See [Preview cap](EVENTS.md#preview-cap).
+
+### `preview.keep`
+
+`preview.keep` lists the slugs of long-lived previews, such as a demo or a staging preview, that PRs deploy into. It must be a YAML list of strings. A null value means unset, and `[]` keeps nothing. badil rejects, with the key `preview.keep`:
+
+- a value that is not a list: `must be a list of preview slugs`;
+- an entry that is not a string, such as a mapping, a list, `123`, `true` or an unquoted date: `entry N is not a string`, N its position in the list, from 1;
+- an entry that is not a slug as badil makes it from a branch or label name: `entry "<entry>" is not a preview slug (lowercase a-z, 0-9 and single dashes, at most 53 characters)`. `staging` and `team-a-demo` are slugs; `Staging`, `team a`, `-x` and the empty string are not;
+- an entry listed twice: `entry "<entry>" is listed twice`.
+
+A kept preview is never deleted by the cleanup sweep for having no pinned service (rule 1) or for having no deploy within `CLEANUP_TTL` (rule 2), and the read API gives it no `expiresAt`. When its last pinned PR is torn down (merged, closed or unlabelled), its file stays, every service tracking its branch, as when other pins remain (see [Unpin, update or delete](CLEANUP.md#unpin-update-or-delete)). Everything else is unchanged: PRs pin and unpin services in it, the sweep's rule 3 and step 4 apply, a merged PR's service returns to its branch, and it counts toward `preview.maxPreviews`.
+
+Only a PR creates a kept preview: the first PR that deploys to its slug, through a `<label>:<name>` label or a branch of that name. badil does not create a listed preview that no PR asked for.
+
+Removing a slug from `preview.keep` puts its preview back under the normal rules at the next sweep: with no pin it is deleted by rule 1, otherwise the TTL counts from its newest `updated-at`.
 
 ### `preview.argocdURL`
 

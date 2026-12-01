@@ -55,7 +55,8 @@ func WithReadToken(token string) Option {
 }
 
 // WithPreviewTTL sets the TTL of the in-server sweep, which a preview's
-// expiresAt adds to its updatedAt; 0, the default, omits expiresAt.
+// expiresAt adds to its updatedAt; 0, the default, omits expiresAt. A
+// preview listed in preview.keep never has one.
 func WithPreviewTTL(ttl time.Duration) Option {
 	return func(s *Server) {
 		s.previewTTL = ttl

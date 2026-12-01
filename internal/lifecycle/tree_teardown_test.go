@@ -365,6 +365,58 @@ func TestTeardown_DeleteWhenNoPinRemains(t *testing.T) {
 	}
 }
 
+// keepBadil is teardownBadil with the preview feature-x in preview.keep.
+const keepBadil = teardownBadil + "  keep: [feature-x]\n"
+
+func TestTeardown_KeptPreviewKeepsFileWithNoPinLeft(t *testing.T) {
+	g := &teardownGitHub{gets: []string{onlyPR42}, badil: keepBadil}
+	result, err := runTeardown(t, g)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	vals := decode(t, assertPushed(t, g, "feature-x: unpin backend-1"))
+	if len(vals.Services) != 3 {
+		t.Fatalf("services = %+v, want every service of badil.yaml", vals.Services)
+	}
+	for _, svc := range vals.Services {
+		if svc.CommitSha != "" {
+			t.Errorf("%s still pinned at %s", svc.Name, svc.CommitSha)
+		}
+	}
+	if result.Deleted || !slices.Equal(result.Removed, []string{"backend-1"}) || result.Catalog == nil {
+		t.Errorf("result = %+v, want Removed [backend-1], Deleted false, Catalog set", result)
+	}
+}
+
+func TestTeardown_NotKeptPreviewDeleted(t *testing.T) {
+	g := &teardownGitHub{gets: []string{onlyPR42}, badil: teardownBadil + "  keep: [staging]\n"}
+	result, err := runTeardown(t, g)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if written := assertPushed(t, g, "feature-x: delete"); written != "" {
+		t.Errorf("feature-x = %q, want it deleted", written)
+	}
+	if !result.Deleted || !slices.Equal(result.Removed, []string{"backend-1"}) {
+		t.Errorf("result = %+v, want Removed [backend-1], Deleted true", result)
+	}
+}
+
+func TestTeardown_LastPinUnreadableBadilYAML(t *testing.T) {
+	g := &teardownGitHub{gets: []string{onlyPR42}, badil: "services:\n  backend-1: {repo: r, imageTag: latest}\n"}
+	result, err := runTeardown(t, g)
+	const want = "teardown previews/feature-x/values.yaml: badil.yaml: services.backend-1.imageTag must be"
+	if err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("err = %v, want prefix %q", err, want)
+	}
+	if result != nil {
+		t.Errorf("result = %+v, want nil", result)
+	}
+	if n := g.pushes(); n != 0 {
+		t.Errorf("pushes = %d, want none", n)
+	}
+}
+
 func TestTeardown_NoOps(t *testing.T) {
 	cases := []struct {
 		name      string

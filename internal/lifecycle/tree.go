@@ -67,12 +67,16 @@ func deployPreview(
 
 // teardownPreview unpins every service of previews/<slug>/values.yaml of
 // tree deployed by the PR owner/repo#prNumber, its pr-url parsed with
-// parsePR. The file is deleted when no pin remains, recorded as "delete".
-// Otherwise it is put, projected on the tree's badil.yaml after the unpin, so
-// that an unpinned entry gets its branch-tracking imageTag in the same
-// commit, recorded as one "unpin <service>" per service; a badil.yaml that
-// can't be read or parsed is then an error. A missing file or a PR that
-// pinned nothing is a no-op: an empty TeardownResult and a nil error.
+// parsePR. The file is deleted when no pin remains, recorded as "delete",
+// unless the tree's badil.yaml lists the slug in preview.keep: it is then put
+// as when pins remain. When pins remain, or the slug is kept, it is put,
+// projected on the tree's badil.yaml after the unpin, so that an unpinned
+// entry gets its branch-tracking imageTag in the same commit, recorded as one
+// "unpin <service>" per service; a badil.yaml that can't be read or parsed is
+// then an error. With no pin left, a badil.yaml that exists but can't be read
+// or parsed is an error too, and a missing one keeps nothing. A missing file
+// or a PR that pinned nothing is a no-op: an empty TeardownResult and a nil
+// error.
 func teardownPreview(
 	tree Tree, parsePR preview.PRURLParser, slug, owner, repo string, prNumber int,
 ) (*TeardownResult, error) {
@@ -97,7 +101,8 @@ func unpinPreviewServices(
 
 // unpinPreview applies unpin to previews/<slug>/values.yaml of tree as
 // teardownPreview describes (preview.DecideUnpin). The file is deleted when
-// no pin remains, unless keepFile is set. op prefixes its errors.
+// no pin remains, unless keepFile is set or the tree's catalog keeps the slug
+// (catalog.Catalog.Kept). op prefixes its errors.
 func unpinPreview(
 	tree Tree,
 	op, slug string,
@@ -112,17 +117,20 @@ func unpinPreview(
 		return nil, err
 	}
 	vals, removed, pinned := unpin(*existing)
-	switch preview.DecideUnpin(removed, pinned, keepFile) {
-	case preview.UnpinNone:
+	decision := preview.DecideUnpin(removed, pinned, keepFile)
+	if decision == preview.UnpinNone {
 		return &TeardownResult{}, nil
-	case preview.UnpinDelete:
-		tree.DeletePreview(slug)
-		return &TeardownResult{Removed: removed, Deleted: true}, nil
-	case preview.UnpinRewrite:
 	}
 	c, err := tree.Catalog()
-	if err != nil {
+	switch {
+	case decision == preview.UnpinDelete && errors.Is(err, ErrNotFound):
+		tree.DeletePreview(slug)
+		return &TeardownResult{Removed: removed, Deleted: true}, nil
+	case err != nil:
 		return nil, fmt.Errorf("%s previews/%s/values.yaml: %w", op, slug, err)
+	case decision == preview.UnpinDelete && !c.Kept(slug):
+		tree.DeletePreview(slug)
+		return &TeardownResult{Removed: removed, Deleted: true}, nil
 	}
 	projection := preview.Project(vals, slug, previewCatalog(tree, c), c.URLs)
 	logShadowed(slug, projection.Shadowed)
