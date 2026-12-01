@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.1](https://github.com/badilhq/badil/compare/v0.34.0...v0.34.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **examples:** escape the status body's values as json ([#180](https://github.com/badilhq/badil/issues/180)) ([e6e9116](https://github.com/badilhq/badil/commit/e6e9116b824f7ff3cca6475deaeb91e6a42ef0df))
+
 ## [0.34.0](https://github.com/badilhq/badil/compare/v0.33.1...v0.34.0) (2026-12-01)
 
 
