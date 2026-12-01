@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/badilhq/badil/compare/v0.33.1...v0.34.0) (2026-12-01)
+
+
+### Features
+
+* **lifecycle:** keep the previews listed in preview.keep ([#178](https://github.com/badilhq/badil/issues/178)) ([945e746](https://github.com/badilhq/badil/commit/945e7460d3e10ec31d03a4ea284508d7d19414ea))
+
 ## [0.33.1](https://github.com/badilhq/badil/compare/v0.33.0...v0.33.1) (2026-11-30)
 
 
