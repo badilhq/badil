@@ -43,6 +43,8 @@ notifications:
     # Degraded and Synced Application at the current target is degraded, and
     # anything else is ready. $current and $failed are the triggers'
     # "current" and "failed-sync" conditions.
+    # preview, service and revision are written with toJson, so any character
+    # in a branch name or label reaches badil escaped.
     template.badil-status: |
       webhook:
         badil:
@@ -63,11 +65,28 @@ notifications:
             {{- else if and $current (eq $health "Degraded") (eq $syncStatus "Synced") -}}
               {{- $status = "degraded" -}}
             {{- end -}}
+            {{- $revision := "" -}}
+            {{- if $multi -}}
+              {{- with or (dig "status" "operationState" "syncResult" "revisions" "" .app) (dig "status" "sync" "revisions" "" .app) -}}
+                {{- $revision = join "," . -}}
+              {{- else -}}
+                {{- range $i, $s := $multi -}}
+                  {{- if $i -}}{{- $revision = print $revision "," -}}{{- end -}}
+                  {{- $revision = print $revision (dig "targetRevision" "" $s) -}}
+                {{- end -}}
+              {{- end -}}
+            {{- else if eq $syncStatus "Unknown" -}}
+              {{- $revision = or (dig "status" "sync" "comparedTo" "source" "targetRevision" "" .app) (dig "spec" "source" "targetRevision" "" .app) -}}
+            {{- else if eq $health "Degraded" -}}
+              {{- $revision = or (dig "status" "sync" "revision" "" .app) (dig "spec" "source" "targetRevision" "" .app) -}}
+            {{- else -}}
+              {{- $revision = or (dig "status" "operationState" "syncResult" "revision" "" .app) (dig "status" "sync" "revision" "" .app) (dig "spec" "source" "targetRevision" "" .app) -}}
+            {{- end -}}
             {
               "apiVersion": "badil.dev/v1beta1",
-              "preview": "{{ index .app.metadata.labels "app.kubernetes.io/instance" }}",
-              "service": "{{ index .app.metadata.labels "app.kubernetes.io/name" }}",
-              "revision": "{{ if $multi }}{{ with or (dig "status" "operationState" "syncResult" "revisions" "" .app) (dig "status" "sync" "revisions" "" .app) }}{{ join "," . }}{{ else }}{{ range $i, $s := $multi }}{{ if $i }},{{ end }}{{ dig "targetRevision" "" $s }}{{ end }}{{ end }}{{ else if eq $syncStatus "Unknown" }}{{ or (dig "status" "sync" "comparedTo" "source" "targetRevision" "" .app) (dig "spec" "source" "targetRevision" "" .app) }}{{ else if eq $health "Degraded" }}{{ or (dig "status" "sync" "revision" "" .app) (dig "spec" "source" "targetRevision" "" .app) }}{{ else }}{{ or (dig "status" "operationState" "syncResult" "revision" "" .app) (dig "status" "sync" "revision" "" .app) (dig "spec" "source" "targetRevision" "" .app) }}{{ end }}",
+              "preview": {{ toJson (index .app.metadata.labels "app.kubernetes.io/instance") }},
+              "service": {{ toJson (index .app.metadata.labels "app.kubernetes.io/name") }},
+              "revision": {{ toJson $revision }},
               "status": "{{ $status }}",
               "at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}"
             }
