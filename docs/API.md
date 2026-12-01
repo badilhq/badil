@@ -128,7 +128,7 @@ Lists the previews, read from badil's clone of the gitops repo and its status me
 | `slug` | the preview's slug |
 | `createdAt` | the oldest `metadata.created-at` of its pinned entries; omitted without a pinned entry |
 | `updatedAt` | the newest `metadata.updated-at` of its pinned entries; omitted without a pinned entry |
-| `expiresAt` | `updatedAt` plus `CLEANUP_TTL`, only when `badil serve` runs the in-server sweep with a TTL (`CLEANUP_INTERVAL` and `CLEANUP_TTL` set) |
+| `expiresAt` | `updatedAt` plus `CLEANUP_TTL`, only when `badil serve` runs the in-server sweep with a TTL (`CLEANUP_INTERVAL` and `CLEANUP_TTL` set); omitted for a preview listed in `preview.keep` |
 | `services` | one item per service entry, then per dependency entry, in file order |
 | `services[].name`, `kind` | the entry's name, and `service` or `dependency` |
 | `services[].pinned` | a pinned entry only: its `commitSha`, the PR of its `metadata.pr-url` (`repo` as `owner/repo`, `number`, `url`) and `metadata.pr-author` |

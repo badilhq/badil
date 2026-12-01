@@ -14,7 +14,7 @@ For each slug (the slugified head branch or named label), badil reads `previews/
 
 If other pins remain, the file is updated and the remaining PRs' comments are refreshed. The update is projected on `badil.yaml` in the same commit: an unpinned entry gets its branch-tracking `imageTag`, and one of a service no longer in `badil.yaml` is dropped. When `badil.yaml` cannot be read or parsed, nothing is written, and the teardown is retried by the PR's next event or the next sweep.
 
-Otherwise the file is deleted, without reading `badil.yaml`.
+Otherwise badil reads `badil.yaml`: the file is deleted, unless the slug is listed in [`preview.keep`](CONFIGURATION.md#previewkeep), which keeps it with every service tracking its branch. A missing `badil.yaml` keeps nothing; one that cannot be read or parsed fails the teardown, which is retried.
 
 Both are part of the reconcile's one commit (see [Label flow](EVENTS.md#label-flow)). When its push is rejected because the remote head moved, update vs delete is decided again on the new head.
 
@@ -26,7 +26,7 @@ The PR's comment is edited (or created) to say what was removed and why: `PR clo
 
 A `closed` delivery whose reconcile can't read the catalog or the PR falls back to tearing down, as closed, the payload's head branch and the payload's named labels. This is logged as a warning, so a close still tears down when GitHub reads fail.
 
-A fallback teardown that would keep the preview also needs `badil.yaml`. When that read fails too, it writes nothing, and the PR's next event or the next sweep tears it down.
+A fallback teardown reads `badil.yaml` as any teardown does (see [Unpin, update or delete](#unpin-update-or-delete)). When that read fails too, it writes nothing, and the PR's next event or the next sweep tears it down.
 
 ### Deleting a preview
 
@@ -54,17 +54,17 @@ Each sweep is followed by a [catch-up](EVENTS.md#catch-up), whether the sweep su
 
 ### Rules
 
-The sweep lists `previews/*` and applies to each preview the first matching rule of 1 to 3. It then syncs every preview it keeps (step 4).
+The sweep lists `previews/*` and applies to each preview the first matching rule of 1 to 3. It then syncs every preview it keeps (step 4). When `badil.yaml` exists but cannot be read or parsed, rules 1 and 2 do not run that pass.
 
 #### 1. No pinned service
 
-The file is deleted. No comment.
+The file is deleted. No comment. A preview listed in `preview.keep` is skipped.
 
 #### 2. Expired
 
 This rule applies only when `CLEANUP_TTL` is set. It matches when the newest `updated-at` of the pinned services is older than `CLEANUP_TTL`.
 
-The file is deleted, and its open PRs get a comment saying the preview expired. A pinned service without a parseable `updated-at` never counts. A preview none of whose pinned services has one counts as expired. The schema refuses a value not in RFC 3339 form, so only a file written by hand, or one with an out-of-range time such as `2026-02-30T10:00:00Z`, gets here.
+The file is deleted, and its open PRs get a comment saying the preview expired. A preview listed in `preview.keep` is skipped. A pinned service without a parseable `updated-at` never counts. A preview none of whose pinned services has one counts as expired. The schema refuses a value not in RFC 3339 form, so only a file written by hand, or one with an out-of-range time such as `2026-02-30T10:00:00Z`, gets here.
 
 #### 3. Closed or moved PRs
 
@@ -81,7 +81,7 @@ Both leave its comment untouched, since it shows where the PR lives now. When th
 
 This rule catches missed `unlabeled` deliveries, conflicts, and renamed or deleted labels.
 
-The catalog is read once per sweep, for the label and step 4. When it can't be read, `cleanup catalog unavailable` is logged as a warning. It is not counted as a failure, only closed PRs are torn down, and step 4 is skipped.
+The catalog is read once per sweep, for the label, `preview.keep` and step 4. When it can't be read, `cleanup catalog unavailable` is logged as a warning. It is not counted as a failure, rule 3 looks only at closed PRs, and step 4 is skipped. Their teardowns read `badil.yaml` as in [Unpin, update or delete](#unpin-update-or-delete): when it is missing, a teardown that leaves no pin deletes the file; when it exists but cannot be read or parsed, every teardown fails and is retried by the next sweep, and rules 1 and 2 do not run.
 
 #### Manual deploy pins
 

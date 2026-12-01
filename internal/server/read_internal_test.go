@@ -307,6 +307,29 @@ func TestReadAPI_NoExpiryWithoutTTL(t *testing.T) {
 	}
 }
 
+func TestReadAPI_NoExpiryForKeptPreview(t *testing.T) {
+	pinned := pinnedEntry("backend-1", backend42)
+	fg := &fakeGitops{
+		badilYAML: readBadil + "  keep: [feature-x]\n",
+		previews: map[string]*preview.Values{
+			"feature-x": {Services: []preview.ServiceEntry{pinned}},
+			"other":     {Services: []preview.ServiceEntry{pinned}},
+		},
+	}
+	s, _, _ := newReadServer(t, fg, app.Config{}, WithPreviewTTL(168*time.Hour))
+	for slug, want := range map[string]string{"feature-x": "", "other": "2026-11-26T21:00:00Z"} {
+		got := decode[api.PreviewJSON](t, get(s, "/v1/previews/"+slug), http.StatusOK)
+		if got.UpdatedAt != statusUpdatedAt || got.ExpiresAt != want {
+			t.Errorf("%s: updatedAt %q expiresAt %q, want %q and %q", slug, got.UpdatedAt, got.ExpiresAt,
+				statusUpdatedAt, want)
+		}
+	}
+	list := decode[api.PreviewList](t, get(s, "/v1/previews"), http.StatusOK)
+	if len(list.Previews) != 2 || list.Previews[0].ExpiresAt != "" || list.Previews[1].ExpiresAt == "" {
+		t.Errorf("GET /v1/previews = %+v, want expiresAt for other only", list)
+	}
+}
+
 func TestWait_OutcomeStates(t *testing.T) {
 	result := func(outcome, reason string) lifecycle.ReconcileResult {
 		return lifecycle.ReconcileResult{Outcome: outcome, Reason: reason, HeadSHA: statusSHA}

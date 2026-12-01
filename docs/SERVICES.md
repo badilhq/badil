@@ -55,7 +55,7 @@ An unpinned service's GitHub deployment goes `inactive` (see [Preview deployment
 
 ### No touched service
 
-A PR that touches no service is torn down from its target preview: all its pins there, deleting the preview when no pin is left. There is no teardown comment. Its comment is replaced by the following, even when there was no preview:
+A PR that touches no service is torn down from its target preview: all its pins there, deleting the preview when no pin is left, unless it is listed in [`preview.keep`](CONFIGURATION.md#previewkeep). There is no teardown comment. Its comment is replaced by the following, even when there was no preview:
 
 ```
 ## ⏭️ Preview: `<slug>`
@@ -161,7 +161,7 @@ Every preview lists every service of `badil.yaml`. When `badil.yaml` declares `n
 A service removed from `badil.yaml` leaves a preview according to its mode:
 
 - **Branch-tracking** entries are dropped by the next write, and Argo CD prunes their Application.
-- **Pinned** entries stay, with their last `name`, `repoURL`, `branch`, `commitSha`, `imageTag`, `chart` and `metadata`. They keep running at their SHA until their PR leaves the preview. Its teardown unpins them and drops them in the same commit, or deletes the file when no pin remains.
+- **Pinned** entries stay, with their last `name`, `repoURL`, `branch`, `commitSha`, `imageTag`, `chart` and `metadata`. They keep running at their SHA until their PR leaves the preview. Its teardown unpins them and drops them in the same commit, or deletes the file when no pin remains and the preview is not listed in [`preview.keep`](CONFIGURATION.md#previewkeep).
 
 Keeping pinned entries protects the previews of open PRs from an accidental removal. A kept entry keeps its `host` while its name is still in `preview.expose`.
 
@@ -228,4 +228,4 @@ When an entry of `badil.yaml` declares `needs`, only the pinned entries and what
 
 A `badil.yaml` change is written on the next deploy, even for an unchanged SHA. It is also written in every preview by the push that changed it, `POST /v1/sync` or the next sweep (see [Config sync](CLEANUP.md#config-sync)), in one commit covering every preview. The PR comment is refreshed only when the services, the dependencies or hosts change.
 
-Teardowns unpin, then project the file on `badil.yaml`, in the same commit, so an unpinned entry gets its branch-tracking `imageTag` at once. When `badil.yaml` cannot be read or parsed, such a teardown writes nothing and fails. The file keeps the PR's pin, and the next event of that PR or the next sweep retries it. A teardown that deletes the preview does not read `badil.yaml`.
+Teardowns unpin, then project the file on `badil.yaml`, in the same commit, so an unpinned entry gets its branch-tracking `imageTag` at once. When `badil.yaml` cannot be read or parsed, such a teardown writes nothing and fails. The file keeps the PR's pin, and the next event of that PR or the next sweep retries it. A teardown that leaves no pin reads `badil.yaml` too, for [`preview.keep`](CONFIGURATION.md#previewkeep): when it exists but cannot be read or parsed, that teardown fails the same way; when it is missing, the file is deleted.

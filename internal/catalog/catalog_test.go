@@ -309,6 +309,84 @@ func TestParseCatalog_MalformedMaxPreviews(t *testing.T) {
 	}
 }
 
+func TestParseCatalog_Keep(t *testing.T) {
+	tests := []struct {
+		name    string
+		preview string
+		want    []string
+	}{
+		{name: "absent block"},
+		{name: "absent key", preview: "preview:\n  tls: false\n"},
+		{name: "null", preview: "preview:\n  keep: ~\n"},
+		{name: "empty list", preview: "preview:\n  keep: []\n", want: []string{}},
+		{name: "set", preview: "preview:\n  keep: [staging, team-a-demo]\n", want: []string{"staging", "team-a-demo"}},
+		{
+			name:    "alias entry",
+			preview: "preview:\n  label: &l demo\n  keep: [staging, *l]\n",
+			want:    []string{"staging", "demo"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := catalog.Parse([]byte(catalogServices + tt.preview))
+			if err != nil {
+				t.Fatalf("ParseCatalog: %v", err)
+			}
+			if !reflect.DeepEqual(got.Keep, tt.want) {
+				t.Errorf("Keep = %#v, want %#v", got.Keep, tt.want)
+			}
+			for _, slug := range tt.want {
+				if !got.Kept(slug) {
+					t.Errorf("Kept(%q) = false, want true", slug)
+				}
+			}
+			if got.Kept("other") {
+				t.Error(`Kept("other") = true, want false`)
+			}
+		})
+	}
+}
+
+func TestCatalog_KeptNil(t *testing.T) {
+	var c *catalog.Catalog
+	if c.Kept("staging") {
+		t.Error("Kept on a nil catalog = true, want false")
+	}
+}
+
+func TestParseCatalog_MalformedKeep(t *testing.T) {
+	const prefix = "badil.yaml: malformed preview block: preview.keep: "
+	const slugRule = " is not a preview slug (lowercase a-z, 0-9 and single dashes, at most 53 characters)"
+	long := strings.Repeat("a", 26) + "-" + strings.Repeat("b", 27)
+	tests := []struct {
+		name    string
+		preview string
+		want    string
+	}{
+		{"string", "preview:\n  keep: staging\n", "must be a list of preview slugs"},
+		{"mapping", "preview:\n  keep: {staging: true}\n", "must be a list of preview slugs"},
+		{"mapping entry", "preview:\n  keep: [staging, {a: b}]\n", "entry 2 is not a string"},
+		{"integer entry", "preview:\n  keep: [123]\n", "entry 1 is not a string"},
+		{"boolean entry", "preview:\n  keep: [staging, true]\n", "entry 2 is not a string"},
+		{"date entry", "preview:\n  keep: [2024-01-01]\n", "entry 1 is not a string"},
+		{"sequence entry", "preview:\n  keep: [[staging]]\n", "entry 1 is not a string"},
+		{"uppercase", "preview:\n  keep: [Staging]\n", `entry "Staging"` + slugRule},
+		{"space", "preview:\n  keep: [\"team a\"]\n", `entry "team a"` + slugRule},
+		{"leading dash", "preview:\n  keep: [\"-x\"]\n", `entry "-x"` + slugRule},
+		{"empty", "preview:\n  keep: [\"\"]\n", `entry ""` + slugRule},
+		{"too long", "preview:\n  keep: [" + long + "]\n", fmt.Sprintf("entry %q", long) + slugRule},
+		{"repeated", "preview:\n  keep: [staging, demo, staging]\n", `entry "staging" is listed twice`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := catalog.Parse([]byte(catalogServices + tt.preview))
+			if want := prefix + tt.want; err == nil || err.Error() != want {
+				t.Fatalf("err = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
 func TestParseCatalog_ArgoCDURL(t *testing.T) {
 	tests := []struct {
 		name    string
