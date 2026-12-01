@@ -10,7 +10,7 @@ This page is that file's contract, `badil.dev/v1beta1`, what a renderer must do 
 
 ## Versioning
 
-`v1beta1` is a beta: a later version (`v1beta2`, or `v1`) may change the file incompatibly. Each such change ships with a `preview-apps` version that accepts only the new `apiVersion`, and badil's cleanup sweep rewrites every preview file that has a pin to it within one sweep after badil is upgraded (the same sweep deletes files without a pin). A renderer refuses an `apiVersion` it does not support.
+`v1beta1` is a beta: a later version (`v1beta2`, or `v1`) may change the file incompatibly. Each such change ships with a `preview-apps` version that accepts only the new `apiVersion`, and badil's cleanup sweep rewrites every preview file that has a pin, or whose slug is listed in `preview.keep`, to it within one sweep after badil is upgraded (the same sweep deletes the other files without a pin). A renderer refuses an `apiVersion` it does not support.
 
 ## Files
 
