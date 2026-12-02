@@ -65,6 +65,12 @@ func TestWebhookMetrics(t *testing.T) {
 			want: `badil_webhook_deliveries_total{event="other",status="200"}`,
 		},
 		{
+			name: "signed issue_comment",
+			req: signedRequest("issue_comment", []byte(`{"action":"created","installation":{"id":123},`+
+				`"issue":{"number":7,"state":"open"},"comment":{"body":"hello"}}`)),
+			want: `badil_webhook_deliveries_total{event="issue_comment",status="200"}`,
+		},
+		{
 			name: "signed unparsable",
 			req:  signedRequest("pull_request", []byte(`{not json`)),
 			want: `badil_webhook_deliveries_total{event="pull_request",status="200"}`,

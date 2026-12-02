@@ -322,6 +322,34 @@ func TestForgeOnMock_Webhooks(t *testing.T) {
 	}
 }
 
+func TestForgeOnMock_Comment(t *testing.T) {
+	env := newMockEnv(t, mockSecret)
+	env.control(t, http.MethodPost, "/_mock/repos/acme/web/pulls",
+		`{"number":4,"head_ref":"feat/x","head_sha":"sha1","author":"octocat"}`, http.StatusCreated, nil)
+	var res controlResult
+	env.control(t, http.MethodPost, "/_mock/repos/acme/web/pulls/4/comments",
+		`{"user":"writer","body":"/preview redeploy"}`, http.StatusOK, &res)
+
+	if res.Webhook.Status != http.StatusOK || res.Webhook.Event != "issue_comment" || res.Webhook.Action != "created" {
+		t.Fatalf("webhook = %+v, want issue_comment created answered 200", res.Webhook)
+	}
+	if res.PullRequest.GetNumber() != 4 || res.PullRequest.GetState() != "open" {
+		t.Errorf("pull_request = %+v, want open PR 4", res.PullRequest)
+	}
+	want := forge.Event{Name: "issue_comment", Kind: forge.KindIssueComment, Comment: forge.CommentEvent{
+		Owner: "acme", Repo: "web", FullName: "acme/web", Number: 4, Action: "created",
+		Body: "/preview redeploy", Commenter: "writer", PullRequest: true, Open: true,
+	}}
+	if got := env.lastEvent(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("event = %+v, want %+v", got, want)
+	}
+	var comments []any
+	env.control(t, http.MethodGet, "/_mock/repos/acme/web/pulls/4/comments", "", http.StatusOK, &comments)
+	if len(comments) != 0 {
+		t.Errorf("comments = %v, want none: the command comment is not stored", comments)
+	}
+}
+
 func TestForgeOnMock_WrongSecret(t *testing.T) {
 	env := newMockEnv(t, "another-secret")
 	var res controlResult

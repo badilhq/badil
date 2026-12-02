@@ -108,4 +108,44 @@ func TestParseEvent(t *testing.T) {
 			t.Fatalf("event = %+v, want %+v", event, want)
 		}
 	})
+
+	for _, tc := range []struct {
+		name  string
+		issue string
+		want  forge.CommentEvent
+	}{
+		{
+			name: "issue_comment on a pull request",
+			issue: `"issue":{"number":42,"state":"open",` +
+				`"pull_request":{"url":"https://api.github.com/repos/acme/backend-1/pulls/42"}}`,
+			want: forge.CommentEvent{
+				Owner: "acme", Repo: "backend-1", FullName: "acme/backend-1", Number: 42,
+				Action: "created", Body: "/preview redeploy", Commenter: "octocat",
+				PullRequest: true, Open: true,
+			},
+		},
+		{
+			name:  "issue_comment on an issue",
+			issue: `"issue":{"number":7,"state":"closed"}`,
+			want: forge.CommentEvent{
+				Owner: "acme", Repo: "backend-1", FullName: "acme/backend-1", Number: 7,
+				Action: "created", Body: "/preview redeploy", Commenter: "octocat",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := []byte(`{"action":"created",` + tc.issue + `,` +
+				`"comment":{"body":"/preview redeploy","user":{"login":"octocat"}},` +
+				`"repository":{"name":"backend-1","full_name":"acme/backend-1","owner":{"login":"acme"}},` +
+				`"sender":{"login":"octocat"},` + allowedInstallationField + `}`)
+			event, err := f.ParseWebhook(signedWebhook("issue_comment", payload))
+			if err != nil {
+				t.Fatalf("ParseWebhook() error = %v", err)
+			}
+			want := forge.Event{Name: "issue_comment", Kind: forge.KindIssueComment, Comment: tc.want}
+			if !reflect.DeepEqual(event, want) {
+				t.Fatalf("event = %+v, want %+v", event, want)
+			}
+		})
+	}
 }

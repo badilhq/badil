@@ -53,13 +53,13 @@ Choose the https host GitHub will call, e.g. `https://badil.example.com`, and cr
    - **Homepage URL**: any URL, e.g. `https://badil.example.com`
    - **Webhook**: **Active**, with **Webhook URL** `https://badil.example.com/webhooks/github` (the host of [§4](#4-public-url-for-badil))
    - **Webhook secret**: the output of `openssl rand -hex 32`; save the value
-   - **Repository permissions**: Contents read, Pull requests read and write, Metadata read
-   - **Subscribe to events**: **Pull request** and **Push**
+   - **Repository permissions**: Contents read, Pull requests read and write, Metadata read, and Issues read (optional: the [`/preview redeploy`](EVENTS.md#pr-commands) command)
+   - **Subscribe to events**: **Pull request** and **Push**, and **Issue comment**, `issue_comment` (optional, same command)
    - **Where can this GitHub App be installed?**: Only on this account
 
    Click **Create GitHub App** and note the **App ID**. Under **Private keys**, click **Generate a private key**, and move the downloaded `.pem` to `dev.private-key.pem` in the directory where you write `.env` (item 3).
 2. Install the App on the gitops repo and every service repo, all under that one account. badil accepts webhooks from that single installation only. The installation ID is the number the browser URL ends with after install (`/settings/installations/<ID>`).
-   The App subscribes to `pull_request` and `push`. An App created before `push` was added does not receive it: in the App settings, **Permissions & events** → **Subscribe to events**, tick **Push** and click **Save changes**. `push` needs Contents read, the App's only Contents permission, so installations approve nothing. Without it, a `badil.yaml` change reaches previews only at their next deploy or sweep, or through `POST /v1/sync`.
+   The App subscribes to `pull_request` and `push`. An App created before `push` was added does not receive it: in the App settings, **Permissions & events** → **Subscribe to events**, tick **Push** and click **Save changes**. `push` needs Contents read, the App's only Contents permission, so installations approve nothing. Without it, a `badil.yaml` change reaches previews only at their next deploy or sweep, or through `POST /v1/sync`. An existing App gets the `/preview redeploy` command by adding, in **Permissions & events**, the repository permission **Issues** read and the event **Issue comment**, then **Save changes**; each installation then approves the new permission.
 3. In the same directory, write `.env`:
 
    ```bash

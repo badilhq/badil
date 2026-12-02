@@ -26,8 +26,8 @@ type Store interface {
 }
 
 // Metrics records the outcomes of the lifecycle operations an App runs, the
-// reconciles its catch-up starts, the renderer status events and the spin-up
-// durations it observes. *metrics.Metrics implements it.
+// reconciles its catch-up starts, the renderer status events, the spin-up
+// durations it observes and the PR comment commands it runs. *metrics.Metrics implements it.
 type Metrics interface {
 	lifecycle.Recorder
 	lifecycle.CatchUpRecorder
@@ -35,6 +35,8 @@ type Metrics interface {
 	StatusEvent(status, result string)
 	// SpinUp records the time a service took to become ready.
 	SpinUp(service string, d time.Duration)
+	// PRCommand records one PR comment command and its result.
+	PRCommand(command, result string)
 }
 
 // nopMetrics is the Metrics of an App built without one: it records
@@ -58,6 +60,8 @@ func (nopMetrics) CatchUpReconcile() {}
 func (nopMetrics) StatusEvent(string, string) {}
 
 func (nopMetrics) SpinUp(string, time.Duration) {}
+
+func (nopMetrics) PRCommand(string, string) {}
 
 // Config configures an App built by New.
 type Config struct {

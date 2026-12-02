@@ -228,6 +228,36 @@ func TestControlErrors(t *testing.T) {
 	})
 }
 
+func TestControlComment(t *testing.T) {
+	srv := newMock(t, fakegithub.Config{})
+	do(t, srv, http.MethodPost, "/_mock/repos/acme/web/pulls", "", `{"number":1,"head_ref":"f","head_sha":"abc"}`)
+	for _, tc := range []struct {
+		name, path, body string
+		want             int
+		msg              string
+	}{
+		{"missing user", "/_mock/repos/acme/web/pulls/1/comments", `{"body":"/preview redeploy"}`,
+			http.StatusBadRequest, "user and body are required"},
+		{"missing body", "/_mock/repos/acme/web/pulls/1/comments", `{"user":"octocat"}`,
+			http.StatusBadRequest, "user and body are required"},
+		{"empty body", "/_mock/repos/acme/web/pulls/1/comments", `{"user":"octocat","body":""}`,
+			http.StatusBadRequest, "user and body are required"},
+		{"unknown pr", "/_mock/repos/acme/web/pulls/9/comments", `{"user":"octocat","body":"/preview redeploy"}`,
+			http.StatusNotFound, ""},
+		{"unknown repo", "/_mock/repos/acme/nope/pulls/1/comments", `{"user":"octocat","body":"/preview redeploy"}`,
+			http.StatusNotFound, ""},
+		{"non-numeric pr", "/_mock/repos/acme/web/pulls/x/comments", `{"user":"octocat","body":"/preview redeploy"}`,
+			http.StatusNotFound, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, body := do(t, srv, http.MethodPost, tc.path, "", tc.body)
+			if status != tc.want || !strings.Contains(body, tc.msg) {
+				t.Errorf("status %d, body %s; want %d with %q", status, body, tc.want, tc.msg)
+			}
+		})
+	}
+}
+
 func TestLabeledEvents(t *testing.T) {
 	srv := newMock(t, fakegithub.Config{})
 	tok := "token " + issueToken(t, srv)

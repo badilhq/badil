@@ -47,6 +47,7 @@ func (s *Server) routeControl(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+pull+"/close", s.closePull)
 	mux.HandleFunc("POST "+pull+"/reopen", s.reopenPull)
 	mux.HandleFunc("GET "+pull+"/comments", s.readComments)
+	mux.HandleFunc("POST "+pull+"/comments", s.commentPull)
 	mux.HandleFunc("POST /_mock/repos/{owner}/{repo}/push", s.pushRepo)
 	mux.HandleFunc("PUT /_mock/repos/{owner}/{repo}/collaborators/{login}/permission", s.setPermission)
 	mux.HandleFunc("GET /_mock/stats", s.stats)
@@ -250,6 +251,57 @@ func (s *Server) reopenPull(w http.ResponseWriter, r *http.Request) {
 		pr.open, pr.merged = true, false
 		return nil
 	})
+}
+
+// commentRequest is the body of the comment call: who comments, and the
+// comment's text.
+type commentRequest struct {
+	User string `json:"user"`
+	Body string `json:"body"`
+}
+
+// commentPull sends issue_comment created for a comment by user on the pull
+// request. The comment is not stored and the pull request is not changed.
+// An unknown pull request 404s.
+func (s *Server) commentPull(w http.ResponseWriter, r *http.Request) {
+	var in commentRequest
+	if err := decode(r, &in, false); err != nil || in.User == "" || in.Body == "" {
+		writeMessage(w, http.StatusBadRequest, "user and body are required")
+		return
+	}
+	number, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil {
+		notFound(w)
+		return
+	}
+	s.mu.Lock()
+	repo, pr := s.pull(r.PathValue("owner"), r.PathValue("repo"), number)
+	if pr == nil {
+		s.mu.Unlock()
+		notFound(w)
+		return
+	}
+	out := s.pullJSON(repo, pr)
+	ev := &gh.IssueCommentEvent{
+		Action: gh.Ptr("created"),
+		Issue: &gh.Issue{
+			Number:           out.Number,
+			State:            out.State,
+			HTMLURL:          out.HTMLURL,
+			User:             out.User,
+			PullRequestLinks: &gh.PullRequestLinks{HTMLURL: out.HTMLURL},
+		},
+		Comment:      &gh.IssueComment{Body: gh.Ptr(in.Body), User: &gh.User{Login: gh.Ptr(in.User)}},
+		Repo:         s.repoJSON(repo.owner, repo.name),
+		Sender:       &gh.User{Login: gh.Ptr(in.User)},
+		Installation: &gh.Installation{ID: gh.Ptr(s.cfg.InstallationID)},
+	}
+	s.mu.Unlock()
+	writeJSON(
+		w,
+		http.StatusOK,
+		controlResponse{PullRequest: out, Webhook: s.send(r.Context(), "issue_comment", "created", ev)},
+	)
 }
 
 // change applies fn to the request's pull request under s.mu, then sends

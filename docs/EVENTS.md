@@ -48,9 +48,9 @@ It writes the services as the manual flow does (see [`POST /v1/deploy`](API.md#p
 
 A failed commit fails the reconcile: nothing of it is written.
 
-A service whose write would change nothing but its `updated-at` is not written and posts no comment. Unchanged means the same SHA, host and PR metadata, on the head the commit is made on, decided again on every push attempt. It logs `preview deploy unchanged`, unless step 5 removed the PR from another preview. When every service is unchanged, the reconcile is skipped with reason `already deployed`.
+A service whose write would change nothing but its `updated-at` is not written and posts no comment. Unchanged means the same SHA, host and PR metadata, on the head the commit is made on, decided again on every push attempt. It logs `preview deploy unchanged`, unless step 5 removed the PR from another preview. When every service is unchanged, the reconcile is skipped with reason `already deployed`. A [`/preview redeploy`](#pr-commands) reconcile is the exception: it writes such a service and posts its comment.
 
-A PR comment that failed to post, or that a failed teardown left stale, is therefore not repaired by a later label event at the same head SHA. The next push to the PR or a manual `/v1/deploy` repairs it.
+A PR comment that failed to post, or that a failed teardown left stale, is therefore not repaired by a later label event at the same head SHA. The next push to the PR, a [`/preview redeploy`](#pr-commands) comment or a manual `/v1/deploy` repairs it.
 
 The deploy fan-out is the last write to the PR's comment, so a PR that moved shows its new preview.
 
@@ -193,6 +193,30 @@ It logs `preview reconcile skipped` with reason `labeller without write access` 
 Any other failed events or permission read fails the reconcile: it logs `preview reconcile failed` with `labeller check failed: <error>` and writes nothing, not even the PR's teardowns from its other previews. [Catch-up](#catch-up) or the PR's next event retries it.
 
 A refused PR is retried as one over the preview cap: at its next push, at a relabel, after a restart, or by `/v1/deploy`. A user with write access who removes the label and adds it again becomes the newest labeller, and the next reconcile deploys.
+
+## PR commands
+
+A comment whose whole body is `/preview redeploy` on an open pull request redeploys the PR's preview. Spaces and line breaks around it are ignored; the text is case-sensitive.
+
+Only a commenter with write access to the PR's repo may run it (the write, maintain or admin role, read as in the [labeller check](#labeller-check)). The check runs in a background job, not on the webhook request.
+
+The command reconciles the PR as a label event does, with one difference: every service the PR pins is written, even when only its `updated-at` changes, as `POST /v1/deploy` does. The write:
+
+- restarts the preview's `CLEANUP_TTL` clock;
+- posts the preview's summary again on its open PRs, which repairs a comment that failed to post;
+- recreates a preview the sweeper expired for `CLEANUP_TTL`, and clears the PR's expiry record (see [Expired PRs](OPERATIONS.md#expired-prs)).
+
+Every check of the label flow still applies: the fork and catalog checks, the [labeller check](#labeller-check), [One PR per service](#one-pr-per-service), the [preview cap](#preview-cap) and the [namespace check](#namespace-in-use). A writer's command whose PR one of them refuses posts that refusal comment, as a label event does: a PR whose preview label was added by a user without write access stays refused. A PR with no preview label is reconciled as an unlabelled one: nothing is deployed.
+
+badil posts nothing on the PR, and adds no reaction, when:
+
+- the commenter has no write access to the repo;
+- the comment is ignored: an edited or deleted comment, a comment on an issue, or any other text;
+- the PR is closed.
+
+Each command, except an ignored comment, logs `pr command` with `repo`, `pr_number`, `command` (`redeploy`), `commenter` and `result`: `queued`, `refused` (with `reason` `commenter without write access`), `ignored` (with `reason` `closed pr`) or `failed` (at error level, with `error`, when the permission read fails). It is counted in `badil_pr_commands_total` (see [Metrics](OPERATIONS.md#metric-list)). A queued command's reconcile then logs as any reconcile; where it logs an `action`, it is `redeploy`.
+
+The command needs two optional GitHub App settings: the repository permission **Issues: read** and the `issue_comment` event (see [INSTALL.md](INSTALL.md)). GitHub delivers `issue_comment` only to an App with at least Issues read. Without them, the command does nothing and everything else works.
 
 ## Reconcile queue
 

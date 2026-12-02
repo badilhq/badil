@@ -31,6 +31,7 @@ type Metrics struct {
 	webhookDeliveries *prometheus.CounterVec
 	reconciles        *prometheus.CounterVec
 	reconcileSkips    *prometheus.CounterVec
+	prCommands        *prometheus.CounterVec
 	teardowns         *prometheus.CounterVec
 	gitopsDuration    *prometheus.HistogramVec
 	pushConflicts     *prometheus.CounterVec
@@ -51,7 +52,7 @@ type Metrics struct {
 
 // New builds a registry holding the Go and process collectors and every
 // badil collector.
-func New() *Metrics {
+func New() *Metrics { //nolint:funlen // one literal per collector
 	m := &Metrics{
 		registry: prometheus.NewRegistry(),
 		webhookDeliveries: prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -69,6 +70,11 @@ func New() *Metrics {
 			Name:      "reconcile_skips_total",
 			Help:      "Skipped pull request reconciles, by reason.",
 		}, []string{"reason"}),
+		prCommands: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace,
+			Name:      "pr_commands_total",
+			Help:      "Pull request comment commands, by command and result.",
+		}, []string{"command", labelResult}),
 		teardowns: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace,
 			Name:      "teardowns_total",
@@ -134,6 +140,7 @@ func New() *Metrics {
 		m.webhookDeliveries,
 		m.reconciles,
 		m.reconcileSkips,
+		m.prCommands,
 		m.teardowns,
 		m.gitopsDuration,
 		m.pushConflicts,
@@ -177,6 +184,15 @@ func (m *Metrics) Reconcile(outcome, reason string) {
 	if outcome == outcomeSkipped {
 		m.reconcileSkips.WithLabelValues(reason).Inc()
 	}
+}
+
+// PRCommand counts one pull request comment command, with result queued,
+// refused, ignored or failed.
+func (m *Metrics) PRCommand(command, result string) {
+	if m == nil {
+		return
+	}
+	m.prCommands.WithLabelValues(command, result).Inc()
 }
 
 // Teardown counts one teardown. A teardown that deleted its preview, whatever

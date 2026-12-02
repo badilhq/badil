@@ -68,7 +68,7 @@ Open the gitops repo on GitHub to confirm the commit landed on `main`, with `pr-
 
 ## Verify webhook plumbing
 
-GitHub App settings → **Advanced** → **Recent Deliveries** → pick any → **Redeliver**. The server answers 200 and logs one line per event type (`webhook ping`, `webhook installation`, `webhook installation_repositories`, `webhook pull_request`, `webhook push`); other event types log `unhandled webhook event` (or `webhook parse failed` if go-github doesn't know the type). A 401 means the webhook secret in `.env` doesn't match what GitHub has — fix on either side. A 403 means the delivery's installation is not `GITHUB_INSTALLATION_ID`: the `webhook installation rejected` log shows the received `installation_id`; compare it with the ID the App's install URL ends with (`/settings/installations/<ID>`).
+GitHub App settings → **Advanced** → **Recent Deliveries** → pick any → **Redeliver**. The server answers 200 and logs one line per event type (`webhook ping`, `webhook installation`, `webhook installation_repositories`, `webhook pull_request`, `webhook push`). `issue_comment` is handled too: a comment that is not a `/preview redeploy` command logs nothing, and the command logs `pr command`. Other event types log `unhandled webhook event` (or `webhook parse failed` if go-github doesn't know the type). A 401 means the webhook secret in `.env` doesn't match what GitHub has — fix on either side. A 403 means the delivery's installation is not `GITHUB_INSTALLATION_ID`: the `webhook installation rejected` log shows the received `installation_id`; compare it with the ID the App's install URL ends with (`/settings/installations/<ID>`).
 
 To exercise the handler without GitHub, sign the body yourself. The HMAC covers the exact body bytes, so use `printf '%s'` (no trailing newline), never `echo`:
 
@@ -87,7 +87,7 @@ A signed-but-unparseable delivery is authentic and there is nothing to re-queue,
 
 ## Run badil against a mock GitHub
 
-`cmd/fakegithub` answers, from memory, the GitHub API calls badil makes (under `/api/v3/`), and sends badil a signed webhook for each call to its control API (under `/_mock/`): open a PR, label or unlabel it, push a new head SHA, close or reopen it, push to a repo. badil then runs without github.com, a GitHub App or a tunnel. A throwaway Gitea hosts the gitops repo. It needs Docker, `curl`, `jq` and `openssl`, and ports 3000, 8080 and 8090 free.
+`cmd/fakegithub` answers, from memory, the GitHub API calls badil makes (under `/api/v3/`), and sends badil a signed webhook for each call to its control API (under `/_mock/`): open a PR, label or unlabel it, push a new head SHA, close or reopen it, comment on a PR, push to a repo. badil then runs without github.com, a GitHub App or a tunnel. A throwaway Gitea hosts the gitops repo. It needs Docker, `curl`, `jq` and `openssl`, and ports 3000, 8080 and 8090 free.
 
 Terminal 1: start Gitea, create the user `dev`, its token and the `gitops` repo, push a `badil.yaml` with one service `demo`, and write the settings the other terminals share:
 
@@ -167,6 +167,7 @@ The other control calls:
 | `POST /_mock/repos/{o}/{r}/pulls/{n}/push` | `{"head_sha", "files"?}` | `synchronize` |
 | `POST /_mock/repos/{o}/{r}/pulls/{n}/close` | `{"merged"?}` | `closed` |
 | `POST /_mock/repos/{o}/{r}/pulls/{n}/reopen` | | `reopened` |
+| `POST /_mock/repos/{o}/{r}/pulls/{n}/comments` | `{"user", "body"}`; the comment is not stored | `issue_comment` `created` |
 | `POST /_mock/repos/{o}/{r}/push` | `{"after", "ref"?, "deleted"?}` | `push` |
 | `PUT /_mock/repos/{o}/{r}/collaborators/{login}/permission` | `{"permission"}`: `admin`, `maintain`, `write`, `triage`, `read` or `none`. It sets the role the permission read answers for `login`, `write` by default; only `write`, `maintain` and `admin` have `push`, which badil's [labeller check](docs/EVENTS.md#labeller-check) requires | none |
 | `GET /_mock/repos/{o}/{r}/pulls/{n}/comments` | | none: the comments badil posted |
@@ -199,8 +200,8 @@ Create the dev App by hand:
    - **Homepage URL**: `http://localhost:8080`
    - **Webhook URL**: `<your-public-base-url>/webhooks/github`
    - **Webhook secret**: `openssl rand -hex 32` — save the value
-   - **Repository permissions**: Contents R, Pull requests W, Metadata R
-   - **Subscribe to events**: `pull_request` and `push` (installation / installation_repositories fire automatically — do not subscribe to them explicitly)
+   - **Repository permissions**: Contents R, Pull requests W, Metadata R, Issues R (optional: the `/preview redeploy` command)
+   - **Subscribe to events**: `pull_request`, `push` and `issue_comment` (optional, same command) (installation / installation_repositories fire automatically — do not subscribe to them explicitly)
    - **Where can this be installed?**: Only on this account
 2. Click **Create GitHub App**. Note the **App ID** at the top of the page.
 3. Scroll to **Private keys** → **Generate a private key**. Move the downloaded `.pem` to `dev.private-key.pem` at the repository root.

@@ -11,6 +11,9 @@ import (
 	"github.com/badilhq/badil/internal/forge"
 )
 
+// stateOpen is the state of an open pull request or issue.
+const stateOpen = "open"
+
 // installationEvent is implemented by go-github event types that carry the
 // installation the delivery was sent for.
 type installationEvent interface {
@@ -21,7 +24,7 @@ type installationEvent interface {
 // event label of the webhook deliveries metric.
 func webhookEvent(eventType string) string {
 	switch eventType {
-	case "ping", "installation", "installation_repositories", "pull_request", "push":
+	case "ping", "installation", "installation_repositories", "pull_request", "push", "issue_comment":
 		return eventType
 	}
 	return "other"
@@ -90,6 +93,9 @@ func (f *Forge) ParseWebhook(r *http.Request) (forge.Event, error) {
 	case *gh.PushEvent:
 		ev.Kind = forge.KindPush
 		ev.Push = pushEvent(e)
+	case *gh.IssueCommentEvent:
+		ev.Kind = forge.KindIssueComment
+		ev.Comment = commentEvent(e)
 	default:
 		// GitHub adds event types over time; that's not an error.
 		slog.WarnContext(ctx, "unhandled webhook event", slog.String("event", eventType))
@@ -125,6 +131,22 @@ func pushEvent(e *gh.PushEvent) forge.PushEvent {
 		DefaultBranch: e.GetRepo().GetDefaultBranch(),
 		After:         e.GetAfter(),
 		Deleted:       e.GetDeleted(),
+	}
+}
+
+// commentEvent returns the payload of an issue_comment delivery.
+func commentEvent(e *gh.IssueCommentEvent) forge.CommentEvent {
+	issue := e.GetIssue()
+	return forge.CommentEvent{
+		Owner:       e.GetRepo().GetOwner().GetLogin(),
+		Repo:        e.GetRepo().GetName(),
+		FullName:    e.GetRepo().GetFullName(),
+		Number:      issue.GetNumber(),
+		Action:      e.GetAction(),
+		Body:        e.GetComment().GetBody(),
+		Commenter:   e.GetComment().GetUser().GetLogin(),
+		PullRequest: issue != nil && issue.IsPullRequest(),
+		Open:        issue.GetState() == stateOpen,
 	}
 }
 
