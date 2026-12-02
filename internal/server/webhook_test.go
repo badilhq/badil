@@ -149,6 +149,15 @@ func TestWebhookDispatch(t *testing.T) {
 			wantMsg:   "webhook pull_request",
 			wantAttrs: map[string]string{"action": "opened", "repo": "acme/backend-1", "head_ref": "feature/x"},
 		},
+		{
+			name:      "issue_comment",
+			eventType: "issue_comment",
+			body: `{"action":"created","installation":{"id":123},"repository":{"full_name":"acme/backend-1"},` +
+				`"issue":{"number":7,"state":"closed","pull_request":{}},` +
+				`"comment":{"body":"/preview redeploy","user":{"login":"octocat"}}}`,
+			wantMsg:   "pr command",
+			wantAttrs: map[string]string{"repo": "acme/backend-1", "commenter": "octocat", "result": "ignored"},
+		},
 	}
 
 	for _, c := range cases {

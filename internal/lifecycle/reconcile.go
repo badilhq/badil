@@ -95,8 +95,9 @@ func (a ReconcileAPI) teardownAPI() TeardownAPI {
 	return TeardownAPI{Store: a.Store, Forge: a.Forge, Recorder: a.Recorder, FanOut: a.FanOut}
 }
 
-// Event is a pull_request webhook delivery to reconcile. Its Target's Slug is
-// empty: the slug comes from the PR read from GitHub.
+// Event is a pull_request webhook delivery, or a `/preview redeploy` command,
+// to reconcile. Its Target's Slug is empty: the slug comes from the PR read
+// from GitHub.
 type Event struct {
 	Target
 
@@ -112,6 +113,9 @@ type Event struct {
 	// HeadSHA is the PR's head SHA in the payload, or in the listing of a
 	// catch-up event.
 	HeadSHA string
+	// Force writes the PR's services even when only their updated-at would
+	// change, as `/v1/deploy` does; set by the `/preview redeploy` command.
+	Force bool
 }
 
 // ReconcilePR brings the preview in line with the PR's current state on
@@ -143,8 +147,8 @@ type Event struct {
 // branch and named labels as closed.
 //
 // A service already deployed as it would be written (only its updated-at
-// would change) is not written nor commented again, unless the cleanup removed
-// the PR from another preview. When every service is, the reconcile is
+// would change) is not written nor commented again, unless the event forces
+// the write or the cleanup removed the PR from another preview. When every service is, the reconcile is
 // skipped as already deployed.
 //
 // Each call records exactly one outcome through the Recorder: failed when the
@@ -362,8 +366,8 @@ func (p *reconcilePlan) target(slug string) Target {
 // target does not exist and its namespace is foreign (foreign); it is not
 // refused, its entries for the services of its repo it does not touch
 // are unpinned there, then each service it touches is deployed. A service
-// already deployed as it would be written is left alone unless the PR left
-// another preview. Teardowns and deploys that fail are recorded, not
+// already deployed as it would be written is left alone unless the event
+// forces the write or the PR left another preview. Teardowns and deploys that fail are recorded, not
 // returned. When the PR's files could not be listed, or the target preview
 // can't be read or the previews listed, only the teardowns from cleanupSlugs
 // are kept, and the error is recorded in listErr or readErr, as is a failed
@@ -404,7 +408,7 @@ func (p *reconcilePlan) change(tree Tree) (Summary, error) {
 			p.unpin.run(tree, p.parsePR)
 			removed = removed || p.unpin.removed()
 		}
-		p.deployAll(tree, !removed)
+		p.deployAll(tree, !removed && !p.ev.Force)
 	}
 	return p.summary(), nil //nolint:nilerr // listErr is recorded for finish, which fails the reconcile after Apply commits the cleanup teardowns
 }

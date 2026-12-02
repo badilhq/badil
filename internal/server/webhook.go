@@ -58,14 +58,16 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	s.dispatchEvent(ctx, ev)
 }
 
-// dispatchEvent routes a pull request or push event to its handler. The
-// forge already logged the other events.
+// dispatchEvent routes a pull request, push or issue comment event to its
+// handler. The forge already logged the other events.
 func (s *Server) dispatchEvent(ctx context.Context, ev forge.Event) {
 	switch ev.Kind {
 	case forge.KindPullRequest:
 		s.handlePullRequest(ctx, ev)
 	case forge.KindPush:
 		s.app.OnPush(ctx, ev.Push)
+	case forge.KindIssueComment:
+		s.app.OnComment(ctx, ev.Comment)
 	case forge.KindOther:
 	}
 }

@@ -118,19 +118,23 @@ const (
 	KindPullRequest
 	// KindPush is a push delivery; Event.Push is set.
 	KindPush
+	// KindIssueComment is an issue_comment delivery; Event.Comment is set.
+	KindIssueComment
 )
 
 // Event is a webhook delivery.
 type Event struct {
 	// Name is the delivery's event, the event label of the webhook
 	// deliveries metric: ping, installation, installation_repositories,
-	// pull_request, push or other.
+	// pull_request, push, issue_comment or other.
 	Name string
 	Kind Kind
 	// PullRequest is set when Kind is KindPullRequest.
 	PullRequest PullRequestEvent
 	// Push is set when Kind is KindPush.
 	Push PushEvent
+	// Comment is set when Kind is KindIssueComment.
+	Comment CommentEvent
 }
 
 // PullRequestEvent is a pull request delivery's payload.
@@ -164,4 +168,24 @@ type PushEvent struct {
 	After string
 	// Deleted is true when the push deleted the ref.
 	Deleted bool
+}
+
+// CommentEvent is an issue_comment delivery's payload.
+type CommentEvent struct {
+	// Owner and Repo name the repository; FullName is owner/repo.
+	Owner    string
+	Repo     string
+	FullName string
+	// Number is the issue's or pull request's number.
+	Number int
+	// Action is the webhook action (created, edited, deleted).
+	Action string
+	// Body is the comment's text.
+	Body string
+	// Commenter is the comment author's login.
+	Commenter string
+	// PullRequest is true when the comment is on a pull request.
+	PullRequest bool
+	// Open is true when the issue or pull request is open.
+	Open bool
 }

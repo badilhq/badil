@@ -70,7 +70,7 @@ preview:                        # optional: preview label, preview cap, Argo CD 
 
 ### Loading and validation
 
-badil reads `badil.yaml` on every deploy, reconcile, teardown that keeps the preview, and sweep.
+badil reads `badil.yaml` on every deploy, reconcile, teardown and sweep.
 
 badil rejects these:
 
@@ -384,6 +384,6 @@ badil accepts a key whose email is not verified on GitHub: its commits then show
 
 ### GitHub App
 
-The GitHub App needs these permissions: Contents R, Pull requests W, Metadata R. Contents read is only for the `push` event, which GitHub delivers to an App with at least Contents read; badil writes to the gitops repo with `GITOPS_REPO_TOKEN`, not as the App.
+The GitHub App needs these permissions: Contents R, Pull requests W, Metadata R, and Issues R (optional: the `/preview redeploy` command; GitHub delivers `issue_comment` only to an App with at least Issues read). Contents read is only for the `push` event, which GitHub delivers to an App with at least Contents read; badil writes to the gitops repo with `GITOPS_REPO_TOKEN`, not as the App.
 
-It subscribes to the events `pull_request` and `push`. Installation events are delivered automatically.
+It subscribes to the events `pull_request` and `push`, and optionally `issue_comment` for the [`/preview redeploy`](EVENTS.md#pr-commands) command. Installation events are delivered automatically.

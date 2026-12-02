@@ -227,6 +227,24 @@ badil_status_events_total{result="recorded",status="ready"} 1
 `, "badil_preview_spinup_seconds", "badil_status_events_total")
 }
 
+func TestMetrics_PRCommand(t *testing.T) {
+	m := metrics.New()
+	m.PRCommand("redeploy", "queued")
+	m.PRCommand("redeploy", "queued")
+	m.PRCommand("redeploy", "refused")
+	m.PRCommand("redeploy", "ignored")
+	m.PRCommand("redeploy", "failed")
+
+	assertGathered(t, m, `
+# HELP badil_pr_commands_total Pull request comment commands, by command and result.
+# TYPE badil_pr_commands_total counter
+badil_pr_commands_total{command="redeploy",result="failed"} 1
+badil_pr_commands_total{command="redeploy",result="ignored"} 1
+badil_pr_commands_total{command="redeploy",result="queued"} 2
+badil_pr_commands_total{command="redeploy",result="refused"} 1
+`, "badil_pr_commands_total")
+}
+
 func TestMetrics_ProcessAndGoCollectors(t *testing.T) {
 	m := metrics.New()
 	for _, name := range []string{"go_goroutines", "process_start_time_seconds"} {
@@ -251,6 +269,7 @@ func TestMetrics_NilIsSafe(t *testing.T) {
 	m.SpinUp("backend-1", time.Minute)
 	m.StatusEvent("ready", "recorded")
 	m.CatchUpReconcile()
+	m.PRCommand("redeploy", "queued")
 
 	rec := httptest.NewRecorder()
 	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
