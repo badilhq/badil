@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/badilhq/badil/compare/v0.34.1...v0.35.0) (2026-12-02)
+
+
+### Features
+
+* **lifecycle:** add the /preview redeploy pr comment command ([#183](https://github.com/badilhq/badil/issues/183)) ([4b1dd39](https://github.com/badilhq/badil/commit/4b1dd39df54ec72710e913104ed3a3efecc59311))
+
 ## [0.34.1](https://github.com/badilhq/badil/compare/v0.34.0...v0.34.1) (2026-12-01)
 
 
