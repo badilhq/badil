@@ -406,6 +406,10 @@ const (
 // defaultRole is the collaborator role of a login no permission call set.
 const defaultRole = roleWrite
 
+// permissionUnknown is the permission call's value for a login the mock
+// does not know: its permission read answers 404. It is not a role.
+const permissionUnknown = "unknown"
+
 // roles are the collaborator roles, from the least to the most access.
 var roles = []string{ //nolint:gochecknoglobals // fixed table
 	roleNone,
@@ -454,15 +458,17 @@ type permissionRequest struct {
 }
 
 // setPermission sets the role of a login on the repository: admin, maintain,
-// write, triage, read or none. It sends no webhook.
+// write, triage, read or none, or makes it a login the mock does not know
+// (unknown). It sends no webhook.
 func (s *Server) setPermission(w http.ResponseWriter, r *http.Request) {
 	var in permissionRequest
 	if err := decode(r, &in, false); err != nil {
 		writeMessage(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !slices.Contains(roles, in.Permission) {
-		writeMessage(w, http.StatusBadRequest, "permission must be admin, maintain, write, triage, read or none")
+	if !slices.Contains(roles, in.Permission) && in.Permission != permissionUnknown {
+		writeMessage(w, http.StatusBadRequest,
+			"permission must be admin, maintain, write, triage, read, none or unknown")
 		return
 	}
 	login := r.PathValue("login")

@@ -60,8 +60,8 @@ type Server struct {
 type repository struct {
 	owner, name string
 	pulls       map[int]*pullRequest
-	// roles are the collaborator roles set by lowercased login; a login
-	// without one has defaultRole.
+	// roles are the collaborator roles set by lowercased login, or
+	// permissionUnknown; a login without one has defaultRole.
 	roles map[string]string
 }
 

@@ -36,6 +36,7 @@ func layerMap() map[string]placement {
 		module + "internal/preview":                 {layer: domain},
 		module + "internal/catalog":                 {layer: domain},
 		module + "internal/forge":                   {layer: useCase},
+		module + "internal/forge/forgetest":         {layer: useCase},
 		module + "internal/lifecycle":               {layer: useCase},
 		module + "internal/app":                     {layer: useCase},
 		module + "internal/store":                   {layer: adapter, component: "store"},

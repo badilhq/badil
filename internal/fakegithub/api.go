@@ -259,12 +259,16 @@ func (s *Server) listIssueEvents(w http.ResponseWriter, r *http.Request) {
 
 // getPermission answers GET
 // /repos/{owner}/{repo}/collaborators/{username}/permission from the login's
-// role, defaultRole when none is set.
+// role, defaultRole when none is set, or 404 for a login set to unknown.
 func (s *Server) getPermission(w http.ResponseWriter, r *http.Request) {
 	login := r.PathValue("username")
 	s.mu.Lock()
 	role := cmp.Or(s.repo(r.PathValue("owner"), r.PathValue("repo")).roles[strings.ToLower(login)], defaultRole)
 	s.mu.Unlock()
+	if role == permissionUnknown {
+		notFound(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, permissionJSON(login, role))
 }
 
