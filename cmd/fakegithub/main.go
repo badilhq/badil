@@ -16,8 +16,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/badilhq/badil/internal/baseurl"
 	"github.com/badilhq/badil/internal/fakegithub"
-	"github.com/badilhq/badil/internal/github"
+	forgegithub "github.com/badilhq/badil/internal/forge/github"
 )
 
 // secretEnv is the environment variable holding the webhook secret.
@@ -55,7 +56,7 @@ func main() {
 }
 
 // parseSettings reads the flags in args and the webhook secret from getenv.
-// --web-url must pass github.ParseWebURL (GITHUB_URL's rules) and is kept as
+// --web-url must pass forgegithub.ParseWebURL (GITHUB_URL's rules) and is kept as
 // the canonical base it returns, without a trailing "/". Usage and flag
 // errors are written to out.
 func parseSettings(args []string, getenv func(string) string, out io.Writer) (settings, error) {
@@ -77,7 +78,7 @@ func parseSettings(args []string, getenv func(string) string, out io.Writer) (se
 	if *webURL == "" {
 		return settings{}, errors.New("--web-url is required")
 	}
-	web, err := github.ParseWebURL(*webURL)
+	web, err := forgegithub.ParseWebURL(*webURL)
 	if err != nil {
 		return settings{}, fmt.Errorf("--web-url %w", err)
 	}
@@ -85,7 +86,7 @@ func parseSettings(args []string, getenv func(string) string, out io.Writer) (se
 	if s.server.WebhookURL == "" {
 		return settings{}, errors.New("--webhook-url is required")
 	}
-	if _, err = github.ParseBaseURL(s.server.WebhookURL); err != nil {
+	if _, err = baseurl.ParseBaseURL(s.server.WebhookURL); err != nil {
 		return settings{}, fmt.Errorf("--webhook-url %w", err)
 	}
 	if s.server.InstallationID < 1 || s.server.BotUserID < 1 {

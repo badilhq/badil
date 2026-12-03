@@ -1,19 +1,21 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/badilhq/badil/internal/config"
+	"github.com/badilhq/badil/internal/forge"
 	forgegithub "github.com/badilhq/badil/internal/forge/github"
 	"github.com/badilhq/badil/internal/store"
 )
@@ -50,32 +52,120 @@ func fakeGitHubAPI(t *testing.T) (*httptest.Server, *[]string) {
 	return srv, &requests
 }
 
-// mustNewForge returns the forge and the commit identity newForge builds from
-// cfg with newApp's App, failing t on an error.
-func mustNewForge(t *testing.T, cfg *config.Config) (*forgegithub.Forge, store.CommitIdentity) {
+// setForgeEnv sets the neutral settings and the GITHUB_* settings of the
+// App 12345, installation 67890, with a fresh private key, the web base
+// webURL and the API base apiURL, plus extra, for the length of t.
+func setForgeEnv(t *testing.T, webURL, apiURL string, extra map[string]string) {
 	t.Helper()
-	app, err := newApp(cfg)
-	if err != nil {
-		t.Fatalf("newApp: %v", err)
-	}
-	f, identity, err := newForge(context.Background(), app, cfg)
-	if err != nil {
-		t.Fatalf("newForge: %v", err)
-	}
-	return f, identity
-}
-
-// TestNewForge_CustomAPIURL checks that with GITHUB_API_URL on a test
-// server, with or without its api/v3/ suffix, the installation token request,
-// GET /app, GET /users/<slug>[bot] and a forge call all reach it under one
-// path prefix, and that the forge and the bot email follow GITHUB_URL.
-func TestNewForge_CustomAPIURL(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	env := map[string]string{
+		"FORGE":                   "",
+		"GITOPS_REPO_URL":         "https://github.com/acme/gitops.git",
+		"GITOPS_REPO_TOKEN":       "gitops-secret",
+		"GITOPS_REPO_USERNAME":    "",
+		"GITOPS_COMMIT_NAME":      "",
+		"GITOPS_COMMIT_EMAIL":     "",
+		"GITOPS_SIGNING_KEY":      "",
+		"GITHUB_APP_ID":           "12345",
+		"GITHUB_PRIVATE_KEY_PATH": "",
+		"GITHUB_PRIVATE_KEY":      string(pemKey),
+		"GITHUB_WEBHOOK_SECRET":   "secret",
+		"GITHUB_INSTALLATION_ID":  "67890",
+		"GITHUB_URL":              webURL,
+		"GITHUB_API_URL":          apiURL,
+	}
+	maps.Copy(env, extra)
+	for k, v := range env {
+		t.Setenv(k, v)
+	}
+}
+
+// mustNewProvider runs serve's startup: config.Load, then newProvider,
+// failing t on an error.
+func mustNewProvider(t *testing.T) (*config.Config, forge.Provider) {
+	t.Helper()
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	p, err := newProvider(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("newProvider: %v", err)
+	}
+	return cfg, p
+}
+
+// TestNewProvider_Startup checks that FORGE unset, empty or github builds
+// the GitHub forge, and that its startup check (GET /app, then the
+// installation token) is its only API call.
+func TestNewProvider_Startup(t *testing.T) {
+	for _, value := range []string{"", "github"} {
+		t.Run("FORGE="+value, func(t *testing.T) {
+			srv, requests := fakeGitHubAPI(t)
+			setForgeEnv(t, "https://github.com", srv.URL+"/api/v3/", map[string]string{"FORGE": value})
+			_, p := mustNewProvider(t)
+			if _, ok := p.(*forgegithub.Forge); !ok || p.Name() != "github" {
+				t.Errorf("provider = %T named %q, want *forgegithub.Forge named github", p, p.Name())
+			}
+			want := []string{"GET /api/v3/app", "POST /api/v3/app/installations/67890/access_tokens"}
+			if !slices.Equal(*requests, want) {
+				t.Errorf("requests = %q, want %q", *requests, want)
+			}
+		})
+	}
+}
+
+// TestNewProvider_Errors checks that a GITHUB_* setting's error reads as
+// before, that a failed startup check is a github app check error, and that
+// config.Load runs before the GitHub settings are read.
+func TestNewProvider_Errors(t *testing.T) {
+	srv, _ := fakeGitHubAPI(t)
+
+	t.Run("github setting", func(t *testing.T) {
+		setForgeEnv(t, "https://github.com", srv.URL+"/api/v3/", map[string]string{"GITHUB_APP_ID": ""})
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("config.Load: %v", err)
+		}
+		_, err = newProvider(t.Context(), cfg)
+		if want := "loading config: GITHUB_APP_ID is required"; err == nil || err.Error() != want {
+			t.Fatalf("err = %v, want %q", err, want)
+		}
+	})
+	t.Run("startup check", func(t *testing.T) {
+		setForgeEnv(t, "https://github.com", srv.URL+"/api/v3/", map[string]string{"GITHUB_INSTALLATION_ID": "2"})
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("config.Load: %v", err)
+		}
+		_, err = newProvider(t.Context(), cfg)
+		if err == nil || !strings.HasPrefix(err.Error(), "github app check: installation 2 token: ") {
+			t.Fatalf("err = %v, want a github app check error on installation 2's token", err)
+		}
+	})
+	t.Run("config first", func(t *testing.T) {
+		setForgeEnv(t, "https://github.com", srv.URL+"/api/v3/",
+			map[string]string{"FORGE": "gitlab", "GITHUB_APP_ID": ""})
+		_, err := config.Load()
+		if want := `FORGE must be one of: github, got "gitlab"`; err == nil || err.Error() != want {
+			t.Fatalf("err = %v, want %q", err, want)
+		}
+	})
+}
+
+// TestCommitIdentity_CustomAPIURL checks that with GITHUB_API_URL on a test
+// server, with or without its api/v3/ suffix, the startup check (GET /app and
+// a token of its own), GET /app, the installation token of the forge's
+// client, GET /users/<slug>[bot] and a forge call all reach it under one path
+// prefix, and that the forge and the bot email follow GITHUB_URL.
+func TestCommitIdentity_CustomAPIURL(t *testing.T) {
 	want := []string{
+		"GET /api/v3/app",
+		"POST /api/v3/app/installations/67890/access_tokens",
 		"GET /api/v3/app",
 		"POST /api/v3/app/installations/67890/access_tokens",
 		"GET /api/v3/users/badil-dev[bot]",
@@ -84,50 +174,51 @@ func TestNewForge_CustomAPIURL(t *testing.T) {
 	for _, suffix := range []string{"/api/v3/", "/"} {
 		t.Run(suffix, func(t *testing.T) {
 			srv, requests := fakeGitHubAPI(t)
-			cfg := &config.Config{
-				AppID: 12345, PrivateKey: pemKey, InstallationID: 67890,
-				GitHubURL: "http://gitea.local:3000", GitHubAPIURL: srv.URL + suffix,
+			setForgeEnv(t, "http://gitea.local:3000", srv.URL+suffix, nil)
+			cfg, p := mustNewProvider(t)
+			identity, err := commitIdentity(t.Context(), p, cfg)
+			if err != nil {
+				t.Fatalf("commitIdentity: %v", err)
 			}
-			ctx := context.Background()
-			f, identity := mustNewForge(t, cfg)
-			pr, prErr := f.GetPullRequest(ctx, "acme/front", 7)
-			if prErr != nil {
-				t.Fatalf("GetPullRequest: %v", prErr)
+			pr, err := p.GetPullRequest(t.Context(), "acme/front", 7)
+			if err != nil {
+				t.Fatalf("GetPullRequest: %v", err)
 			}
 			if !slices.Equal(*requests, want) {
 				t.Errorf("requests = %q, want %q", *requests, want)
 			}
-			if want := "348525889+badil-dev[bot]@users.noreply.gitea.local"; identity.Email != want {
-				t.Errorf("bot email = %q, want %q", identity.Email, want)
+			wantID := store.CommitIdentity{
+				Name: "badil-dev[bot]", Email: "348525889+badil-dev[bot]@users.noreply.gitea.local",
 			}
-			if r, n, ok := f.ParsePRURL(pr.URL); !ok || r != "acme/front" || n != 7 {
+			if identity != wantID {
+				t.Errorf("identity = %+v, want %+v", identity, wantID)
+			}
+			if r, n, ok := p.ParsePRURL(pr.URL); !ok || r != "acme/front" || n != 7 {
 				t.Errorf("ParsePRURL(%q) = %q, %d, %v; want acme/front, 7, true", pr.URL, r, n, ok)
 			}
 		})
 	}
 }
 
-// TestNewForge_ConfiguredIdentity checks that with GITOPS_COMMIT_NAME and
+// TestCommitIdentity_Configured checks that with GITOPS_COMMIT_NAME and
 // GITOPS_COMMIT_EMAIL set, they are the gitops commit identity and the App's
 // bot is not looked up.
-func TestNewForge_ConfiguredIdentity(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+func TestCommitIdentity_Configured(t *testing.T) {
 	srv, requests := fakeGitHubAPI(t)
-	cfg := &config.Config{
-		AppID: 12345, PrivateKey: pemKey, InstallationID: 67890,
-		GitHubURL: "https://github.com", GitHubAPIURL: srv.URL + "/api/v3/",
-		GitOpsCommitName: "badil-gitops", GitOpsCommitEmail: "badil-gitops@users.noreply.github.com",
+	setForgeEnv(t, "https://github.com", srv.URL+"/api/v3/", map[string]string{
+		"GITOPS_COMMIT_NAME": "badil-gitops", "GITOPS_COMMIT_EMAIL": "badil-gitops@users.noreply.github.com",
+	})
+	cfg, p := mustNewProvider(t)
+	checked := len(*requests)
+	identity, err := commitIdentity(t.Context(), p, cfg)
+	if err != nil {
+		t.Fatalf("commitIdentity: %v", err)
 	}
-	_, identity := mustNewForge(t, cfg)
 	want := store.CommitIdentity{Name: "badil-gitops", Email: "badil-gitops@users.noreply.github.com"}
 	if identity != want {
 		t.Errorf("identity = %+v, want %+v", identity, want)
 	}
-	if len(*requests) != 0 {
-		t.Errorf("requests = %q, want none", *requests)
+	if got := (*requests)[checked:]; len(got) != 0 {
+		t.Errorf("requests after the startup check = %q, want none", got)
 	}
 }

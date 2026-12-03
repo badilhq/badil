@@ -94,7 +94,7 @@ type fakeGitops struct {
 	// storeOpts configures the store open makes.
 	storeOpts []store.Option
 	remote    *storetest.Remote
-	st        *store.GitHubStore
+	st        *store.GitStore
 
 	// writeResult is not read: Apply writes the remote. Tests written for
 	// the contents API store still set it.

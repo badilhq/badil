@@ -93,7 +93,7 @@ func (f *gitopsFake) written() string {
 }
 
 // open returns a store over f.
-func (f *gitopsFake) open(t *testing.T, opts ...store.Option) *store.GitHubStore {
+func (f *gitopsFake) open(t *testing.T, opts ...store.Option) *store.GitStore {
 	t.Helper()
 	f.remote.OnPush(f.beforePush)
 	return openStore(t, f.remote.URL(), opts...)
@@ -101,7 +101,7 @@ func (f *gitopsFake) open(t *testing.T, opts ...store.Option) *store.GitHubStore
 
 // openStore returns a store of acme/gitops (storetest.GitopsURL) that clones
 // remoteURL into its own temporary directory, removed at the end of the test.
-func openStore(t *testing.T, remoteURL string, opts ...store.Option) *store.GitHubStore {
+func openStore(t *testing.T, remoteURL string, opts ...store.Option) *store.GitStore {
 	t.Helper()
 	st, err := store.Open(
 		context.Background(), store.CloneConfig{URL: remoteURL}, storetest.Identity,
@@ -120,7 +120,7 @@ func openStore(t *testing.T, remoteURL string, opts ...store.Option) *store.GitH
 
 // apply runs change on c as one operation of kind.
 func apply(
-	c *store.GitHubStore, kind string, change func(lifecycle.Tree) (lifecycle.Summary, error),
+	c *store.GitStore, kind string, change func(lifecycle.Tree) (lifecycle.Summary, error),
 ) (lifecycle.Result, error) {
 	return c.Apply(context.Background(), lifecycle.Op{Kind: kind, Change: change})
 }
@@ -128,7 +128,7 @@ func apply(
 // deploy pins service at sha in the preview slug (Tree.Deploy) as one deploy
 // operation, and returns the last attempt's result.
 func deploy(
-	c *store.GitHubStore,
+	c *store.GitStore,
 	slug string,
 	catalog *catalog.Catalog,
 	service, sha string,

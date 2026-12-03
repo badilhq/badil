@@ -12,7 +12,6 @@ import (
 
 	"github.com/badilhq/badil/internal/app"
 	forgegithub "github.com/badilhq/badil/internal/forge/github"
-	"github.com/badilhq/badil/internal/github"
 	"github.com/badilhq/badil/internal/metrics"
 	"github.com/badilhq/badil/internal/server"
 )
@@ -20,7 +19,7 @@ import (
 // newMetricsServer is newWebhookServer recording into a fresh *Metrics.
 func newMetricsServer(t *testing.T) (*server.Server, *metrics.Metrics) {
 	t.Helper()
-	ghApp, err := github.NewApp(github.AppConfig{
+	ghApp, err := forgegithub.NewApp(forgegithub.AppConfig{
 		AppID:         1,
 		PrivateKey:    generateTestKey(t),
 		WebhookSecret: testWebhookSecret,

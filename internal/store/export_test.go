@@ -8,14 +8,14 @@ import (
 )
 
 // SetNow makes c's freshness checks read the time from now.
-func SetNow(c *GitHubStore, now func() time.Time) {
+func SetNow(c *GitStore, now func() time.Time) {
 	c.clone.checkMu.Lock()
 	defer c.clone.checkMu.Unlock()
 	c.clone.now = now
 }
 
 // CloneDir returns the directory of c's clone.
-func CloneDir(c *GitHubStore) string {
+func CloneDir(c *GitStore) string {
 	return c.clone.dir
 }
 
@@ -23,7 +23,7 @@ func CloneDir(c *GitHubStore) string {
 const MaxPacks = maxPacks
 
 // SetSleep makes c's Apply wait between attempts with sleep.
-func SetSleep(c *GitHubStore, sleep func(ctx context.Context, d time.Duration) error) {
+func SetSleep(c *GitStore, sleep func(ctx context.Context, d time.Duration) error) {
 	c.sleep = sleep
 }
 
@@ -36,11 +36,11 @@ func Backoff(n int) time.Duration {
 const MaxAttempts = maxAttempts
 
 // CommitURL is the web URL of c's gitops commit hash.
-func CommitURL(c *GitHubStore, hash string) string {
+func CommitURL(c *GitStore, hash string) string {
 	return c.commitURL(plumbing.NewHash(hash))
 }
 
 // GitopsRepoURL is the gitopsRepoURL c writes into the preview files.
-func GitopsRepoURL(c *GitHubStore) string {
+func GitopsRepoURL(c *GitStore) string {
 	return c.gitopsRepoURL()
 }

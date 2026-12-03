@@ -47,7 +47,7 @@ func Gitops(
 	stale map[string]bool,
 	raw map[string]string,
 	opts ...store.Option,
-) (*Remote, *store.GitHubStore) {
+) (*Remote, *store.GitStore) {
 	t.Helper()
 	files := map[string]string{}
 	var cat *catalog.Catalog

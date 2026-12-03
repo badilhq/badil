@@ -21,7 +21,6 @@ import (
 	"github.com/badilhq/badil/internal/fakegithub"
 	"github.com/badilhq/badil/internal/forge"
 	forgegithub "github.com/badilhq/badil/internal/forge/github"
-	"github.com/badilhq/badil/internal/github"
 )
 
 const (
@@ -31,11 +30,11 @@ const (
 )
 
 // mockEnv is badil's GitHub forge on the mock: the forge built through
-// github.App.Client against the mock's API base, the App, and the mock, whose
+// forgegithub.App.Client against the mock's API base, the App, and the mock, whose
 // webhooks reach a receiver running the forge's ParseWebhook.
 type mockEnv struct {
 	forge *forgegithub.Forge
-	app   *github.App
+	app   *forgegithub.App
 	mock  *httptest.Server
 
 	mu     sync.Mutex
@@ -63,7 +62,7 @@ func newMockEnv(t *testing.T, secret string) *mockEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env.app, err = github.NewApp(github.AppConfig{
+	env.app, err = forgegithub.NewApp(forgegithub.AppConfig{
 		AppID:         1,
 		PrivateKey:    pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}),
 		WebhookSecret: mockSecret,

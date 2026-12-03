@@ -103,3 +103,8 @@ func NewClient(apiURL string) (*gh.Client, error) {
 func isDefaultAPIURL(apiURL string) bool {
 	return apiURL == "" || apiURL == DefaultAPIURL
 }
+
+// ValidateWebhook validates the webhook signature and returns the raw payload.
+func (a *App) ValidateWebhook(r *http.Request) ([]byte, error) {
+	return gh.ValidatePayload(r, a.webhookSecret)
+}

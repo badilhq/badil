@@ -14,7 +14,6 @@ import (
 
 	"github.com/badilhq/badil/internal/forge"
 	forgegithub "github.com/badilhq/badil/internal/forge/github"
-	"github.com/badilhq/badil/internal/github"
 )
 
 const (
@@ -39,7 +38,7 @@ func signedWebhook(eventType string, payload []byte) *http.Request {
 // and accepting the installation allowedInstallation.
 func webhookForge(t *testing.T) *forgegithub.Forge {
 	t.Helper()
-	app, err := github.NewAppFromTransport(nil, testWebhookSecret)
+	app, err := forgegithub.NewAppFromTransport(nil, testWebhookSecret)
 	if err != nil {
 		t.Fatalf("NewAppFromTransport: %v", err)
 	}

@@ -20,7 +20,7 @@ import (
 const flushInterval = 5 * time.Second
 
 // Lister lists the previews whose file is in the gitops repo:
-// *store.GitHubStore.
+// *store.GitStore.
 type Lister interface {
 	ListPreviewFiles(ctx context.Context) ([]string, error)
 }

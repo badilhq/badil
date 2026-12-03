@@ -166,7 +166,7 @@ func TestSync_ShadowedDependency(t *testing.T) {
 
 // syncSlug syncs the preview slug with catalog (Tree.Sync) as one sync
 // operation.
-func syncSlug(c *store.GitHubStore, catalog *catalog.Catalog) (*lifecycle.SyncResult, error) {
+func syncSlug(c *store.GitStore, catalog *catalog.Catalog) (*lifecycle.SyncResult, error) {
 	var res *lifecycle.SyncResult
 	_, err := apply(c, lifecycle.OpSync, func(tree lifecycle.Tree) (lifecycle.Summary, error) {
 		var syncErr error

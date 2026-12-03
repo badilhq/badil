@@ -14,7 +14,7 @@ import (
 	"github.com/badilhq/badil/internal/preview"
 )
 
-// CatchUpStore is the subset of store.GitHubStore used by CatchUp.
+// CatchUpStore is the subset of store.GitStore used by CatchUp.
 type CatchUpStore interface {
 	FetchServiceCatalog(ctx context.Context) (*catalog.Catalog, error)
 	GetPreview(ctx context.Context, slug string) (*preview.Values, string, error)

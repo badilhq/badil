@@ -17,7 +17,6 @@ import (
 
 	"github.com/badilhq/badil/internal/app"
 	forgegithub "github.com/badilhq/badil/internal/forge/github"
-	"github.com/badilhq/badil/internal/github"
 	"github.com/badilhq/badil/internal/server"
 )
 
@@ -45,7 +44,7 @@ func generateTestKey(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-// newWebhookServer builds a Server backed by a real github.App so signature
+// newWebhookServer builds a Server backed by a real forgegithub.App so signature
 // validation and event parsing run for real, plus a capturing slog handler.
 // Returns the server and a func that snapshots the records logged so far.
 func newWebhookServer(t *testing.T) (*server.Server, func() []slog.Record) {
@@ -57,7 +56,7 @@ func newWebhookServer(t *testing.T) (*server.Server, func() []slog.Record) {
 // allowed installation ID.
 func newWebhookServerForInstallation(t *testing.T, allowedInstallationID int64) (*server.Server, func() []slog.Record) {
 	t.Helper()
-	ghApp, err := github.NewApp(github.AppConfig{
+	ghApp, err := forgegithub.NewApp(forgegithub.AppConfig{
 		AppID:         1,
 		PrivateKey:    generateTestKey(t),
 		WebhookSecret: testWebhookSecret,

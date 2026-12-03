@@ -2,7 +2,6 @@ package config_test
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,61 +17,14 @@ func setEnv(t *testing.T, vars map[string]string) {
 
 func validEnv() map[string]string {
 	return map[string]string{
-		"GITHUB_APP_ID":          "12345",
-		"GITHUB_PRIVATE_KEY":     "fake-pem-key",
-		"GITHUB_WEBHOOK_SECRET":  "secret",
-		"GITHUB_INSTALLATION_ID": "67890",
-		"GITOPS_REPO_URL":        "https://github.com/org/gitops-repo.git",
-		"GITOPS_REPO_TOKEN":      "gitops-secret",
-		"GITOPS_REPO_USERNAME":   "",
-		"GITOPS_COMMIT_NAME":     "",
-		"GITOPS_COMMIT_EMAIL":    "",
-		"GITOPS_SIGNING_KEY":     "",
-		"BADIL_DEPLOY_TOKEN":     "deploy-secret",
-	}
-}
-
-func TestLoad_MissingAppID(t *testing.T) {
-	env := validEnv()
-	delete(env, "GITHUB_APP_ID")
-	setEnv(t, env)
-
-	_, err := config.Load()
-	if err == nil {
-		t.Fatal("expected error for missing GITHUB_APP_ID")
-	}
-}
-
-func TestLoad_InvalidAppID(t *testing.T) {
-	env := validEnv()
-	env["GITHUB_APP_ID"] = "not-a-number"
-	setEnv(t, env)
-
-	_, err := config.Load()
-	if err == nil {
-		t.Fatal("expected error for non-integer GITHUB_APP_ID")
-	}
-}
-
-func TestLoad_MissingPrivateKey(t *testing.T) {
-	env := validEnv()
-	delete(env, "GITHUB_PRIVATE_KEY")
-	setEnv(t, env)
-
-	_, err := config.Load()
-	if err == nil {
-		t.Fatal("expected error for missing private key")
-	}
-}
-
-func TestLoad_MissingWebhookSecret(t *testing.T) {
-	env := validEnv()
-	delete(env, "GITHUB_WEBHOOK_SECRET")
-	setEnv(t, env)
-
-	_, err := config.Load()
-	if err == nil {
-		t.Fatal("expected error for missing GITHUB_WEBHOOK_SECRET")
+		"FORGE":                "",
+		"GITOPS_REPO_URL":      "https://github.com/org/gitops-repo.git",
+		"GITOPS_REPO_TOKEN":    "gitops-secret",
+		"GITOPS_REPO_USERNAME": "",
+		"GITOPS_COMMIT_NAME":   "",
+		"GITOPS_COMMIT_EMAIL":  "",
+		"GITOPS_SIGNING_KEY":   "",
+		"BADIL_DEPLOY_TOKEN":   "deploy-secret",
 	}
 }
 
@@ -83,17 +35,8 @@ func TestLoad_Valid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg.AppID != 12345 {
-		t.Errorf("AppID = %d, want 12345", cfg.AppID)
-	}
-	if string(cfg.PrivateKey) != "fake-pem-key" {
-		t.Errorf("PrivateKey = %q, want %q", cfg.PrivateKey, "fake-pem-key")
-	}
-	if cfg.WebhookSecret != "secret" {
-		t.Errorf("WebhookSecret = %q, want %q", cfg.WebhookSecret, "secret")
-	}
-	if cfg.InstallationID != 67890 {
-		t.Errorf("InstallationID = %d, want 67890", cfg.InstallationID)
+	if cfg.Forge != "github" {
+		t.Errorf("Forge = %q, want github", cfg.Forge)
 	}
 	if cfg.GitOpsRepoURL != "https://github.com/org/gitops-repo.git" {
 		t.Errorf("GitOpsRepoURL = %q, want %q", cfg.GitOpsRepoURL, "https://github.com/org/gitops-repo.git")
@@ -121,28 +64,6 @@ func TestLoad_MissingDeployToken(t *testing.T) {
 	}
 	if cfg.DeployToken != "" {
 		t.Errorf("DeployToken = %q, want empty", cfg.DeployToken)
-	}
-}
-
-func TestLoad_MissingInstallationID(t *testing.T) {
-	env := validEnv()
-	delete(env, "GITHUB_INSTALLATION_ID")
-	setEnv(t, env)
-
-	_, err := config.Load()
-	if err == nil {
-		t.Fatal("expected error for missing GITHUB_INSTALLATION_ID")
-	}
-}
-
-func TestLoad_InvalidInstallationID(t *testing.T) {
-	env := validEnv()
-	env["GITHUB_INSTALLATION_ID"] = "not-a-number"
-	setEnv(t, env)
-
-	_, err := config.Load()
-	if err == nil {
-		t.Fatal("expected error for non-integer GITHUB_INSTALLATION_ID")
 	}
 }
 
@@ -306,27 +227,6 @@ func TestLoad_CustomListenAddr(t *testing.T) {
 	}
 }
 
-func TestLoad_PrivateKeyPathTakesPrecedence(t *testing.T) {
-	dir := t.TempDir()
-	keyFile := filepath.Join(dir, "key.pem")
-	if err := os.WriteFile(keyFile, []byte("file-key"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	env := validEnv()
-	env["GITHUB_PRIVATE_KEY_PATH"] = keyFile
-	env["GITHUB_PRIVATE_KEY"] = "inline-key"
-	setEnv(t, env)
-
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if string(cfg.PrivateKey) != "file-key" {
-		t.Errorf("PrivateKey = %q, want %q (file should take precedence)", cfg.PrivateKey, "file-key")
-	}
-}
-
 // loadWithMetricsAddr loads a valid config with METRICS_ADDR set to value, or
 // unset when set is false.
 func loadWithMetricsAddr(t *testing.T, set bool, value string) (*config.Config, error) {
@@ -440,99 +340,60 @@ func TestLoad_GitOpsCloneDir(t *testing.T) {
 	}
 }
 
-func TestLoad_GitHubURLs(t *testing.T) {
-	cases := []struct {
-		name, webURL, apiURL string
-		wantWeb, wantAPI     string
+// TestLoad_Forge checks that FORGE unset, empty or github selects GitHub.
+func TestLoad_Forge(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		set   bool
+		value string
 	}{
-		{name: "defaults", wantWeb: "https://github.com", wantAPI: "https://api.github.com/"},
-		{
-			name: "gitea", webURL: "http://gitea.local:3000", apiURL: "http://gitea.local:3000/api/v1/",
-			wantWeb: "http://gitea.local:3000", wantAPI: "http://gitea.local:3000/api/v1/",
-		},
-		{
-			name: "trailing slash", webURL: "https://ghe.example.com/", apiURL: "https://ghe.example.com",
-			wantWeb: "https://ghe.example.com", wantAPI: "https://ghe.example.com",
-		},
-		{
-			name: "uppercase scheme", webURL: "HTTPS://github.com",
-			wantWeb: "https://github.com", wantAPI: "https://api.github.com/",
-		},
-		{
-			name: "mixed-case host", webURL: "https://GHE.Example.com/",
-			wantWeb: "https://ghe.example.com", wantAPI: "https://api.github.com/",
-		},
-		{
-			name: "https default port", webURL: "https://ghe.example.com:443",
-			wantWeb: "https://ghe.example.com", wantAPI: "https://api.github.com/",
-		},
-		{
-			name: "http default port", webURL: "http://gitea.local:80/",
-			wantWeb: "http://gitea.local", wantAPI: "https://api.github.com/",
-		},
-		{
-			name: "other port kept", webURL: "https://ghe.example.com:80",
-			wantWeb: "https://ghe.example.com:80", wantAPI: "https://api.github.com/",
-		},
-		{
-			name: "empty port", webURL: "https://ghe.example.com:",
-			wantWeb: "https://ghe.example.com", wantAPI: "https://api.github.com/",
-		},
-		{
-			name: "ipv6 default port", webURL: "https://[::1]:443",
-			wantWeb: "https://[::1]", wantAPI: "https://api.github.com/",
-		},
-	}
-	for _, tc := range cases {
+		{name: "unset"},
+		{name: "empty", set: true},
+		{name: "github", set: true, value: "github"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := validEnv()
-			env["GITHUB_URL"] = tc.webURL
-			env["GITHUB_API_URL"] = tc.apiURL
-			setEnv(t, env)
+			setEnv(t, validEnv())
+			t.Setenv("FORGE", tc.value)
+			if !tc.set {
+				if err := os.Unsetenv("FORGE"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			cfg, err := config.Load()
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if cfg.GitHubURL != tc.wantWeb || cfg.GitHubAPIURL != tc.wantAPI {
-				t.Errorf("GitHubURL, GitHubAPIURL = %q, %q; want %q, %q",
-					cfg.GitHubURL, cfg.GitHubAPIURL, tc.wantWeb, tc.wantAPI)
+			if cfg.Forge != "github" {
+				t.Errorf("Forge = %q, want github", cfg.Forge)
 			}
 		})
 	}
 }
 
-func TestLoad_InvalidGitHubURLs(t *testing.T) {
-	cases := []struct {
-		key, value, want string
-	}{
-		{"GITHUB_URL", "https://ghe.example.com/github", `GITHUB_URL must not have a path, got "/github"`},
-		{"GITHUB_URL", "https://ghe.example.com//", `GITHUB_URL must not have a path, got "//"`},
-		{"GITHUB_URL", "https://user:s3cret@ghe.example.com", "GITHUB_URL must not contain user info"},
-		{"GITHUB_URL", "https://ghe.example.com?x=1", "GITHUB_URL must not have a query"},
-		{"GITHUB_URL", "https://ghe.example.com?", "GITHUB_URL must not have a query"},
-		{"GITHUB_URL", "https://ghe.example.com#f", "GITHUB_URL must not have a fragment"},
-		{"GITHUB_URL", "ssh://ghe.example.com", `GITHUB_URL must be an https or http URL, got scheme "ssh"`},
-		{"GITHUB_URL", "ghe.example.com", `GITHUB_URL must be an https or http URL, got scheme ""`},
-		{"GITHUB_URL", "https://", "GITHUB_URL must have a host"},
-		{"GITHUB_URL", "https://ghe.example.com/%zz", `GITHUB_URL must be a URL: invalid URL escape "%zz"`},
-		{"GITHUB_API_URL", "https://user@ghe.example.com/api/v3/", "GITHUB_API_URL must not contain user info"},
-		{"GITHUB_API_URL", "https://ghe.example.com/api/v3/?x=1", "GITHUB_API_URL must not have a query"},
-		{"GITHUB_API_URL", "https://ghe.example.com/api/v3/#f", "GITHUB_API_URL must not have a fragment"},
-		{
-			"GITHUB_API_URL", "ftp://ghe.example.com/api/v3/",
-			`GITHUB_API_URL must be an https or http URL, got scheme "ftp"`,
-		},
-		{"GITHUB_API_URL", "http:///api/v3/", "GITHUB_API_URL must have a host"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.key+" "+tc.value, func(t *testing.T) {
+// TestLoad_UnknownForge checks that a FORGE value other than github fails
+// with the accepted values.
+func TestLoad_UnknownForge(t *testing.T) {
+	for _, value := range []string{"gitlab", "GitHub"} {
+		t.Run(value, func(t *testing.T) {
 			env := validEnv()
-			env[tc.key] = tc.value
+			env["FORGE"] = value
 			setEnv(t, env)
 			_, err := config.Load()
-			if err == nil || err.Error() != tc.want {
-				t.Fatalf("err = %v, want %q", err, tc.want)
+			if want := `FORGE must be one of: github, got "` + value + `"`; err == nil || err.Error() != want {
+				t.Fatalf("err = %v, want %q", err, want)
 			}
 		})
+	}
+}
+
+// TestLoad_IgnoresGitHubSettings checks that config.Load reads no GITHUB_*
+// variable: invalid values of them do not fail it.
+func TestLoad_IgnoresGitHubSettings(t *testing.T) {
+	env := validEnv()
+	env["GITHUB_APP_ID"] = "not-a-number"
+	env["GITHUB_URL"] = "ssh://ghe.example.com"
+	setEnv(t, env)
+	if _, err := config.Load(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

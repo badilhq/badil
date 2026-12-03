@@ -265,6 +265,47 @@ jobs:
             exit 1
           fi
 
+      - name: Render badil forge
+        run: |
+          # GitHub runs this step with bash -e and no pipefail: without it a failed helm template would print nothing.
+          set -o pipefail
+          # Prints the badil container's FORGE env of the Deployment as "FORGE=<value>".
+          forge_env() {
+            helm template t charts/badil -f charts/badil/ci/test-values.yaml "$@" \
+              | yq -N 'select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "badil") | .env[] | select(.name == "FORGE") | .name + "=" + .value'
+          }
+          # Prints each Ingress path as "<path> <pathType> <service port name>".
+          paths() {
+            helm template t charts/badil -f charts/badil/ci/test-values.yaml --set "ingress.enabled=true,ingress.host=badil.example.com,config.forge=github$1" \
+              | yq -N 'select(.kind == "Ingress") | .spec.rules[].http.paths[] | .path + " " + .pathType + " " + .backend.service.port.name'
+          }
+          got=$(forge_env)
+          if [ "$got" != 'FORGE=github' ]; then
+            echo '::error::expected FORGE=github in the badil container env of the Deployment by default'
+            printf 'got: %s\n' "$got"
+            exit 1
+          fi
+          got=$(forge_env --set config.forge=github)
+          if [ "$got" != 'FORGE=github' ]; then
+            echo '::error::expected FORGE=github in the badil container env of the Deployment with config.forge=github'
+            printf 'got: %s\n' "$got"
+            exit 1
+          fi
+          got=$(paths "")
+          if [ "$got" != '/webhooks/github Exact http' ]; then
+            echo '::error::expected the Ingress to route only /webhooks/github (Exact) to port http with config.forge=github'
+            printf 'got:\n%s\n' "$got"
+            exit 1
+          fi
+          got=$(paths ,ingress.api=true)
+          want='/webhooks/github Exact http
+          /v1 Prefix http'
+          if [ "$got" != "$want" ]; then
+            echo '::error::expected the Ingress to route /webhooks/github (Exact) then /v1 (Prefix) to port http with config.forge=github and ingress.api=true'
+            printf 'got:\n%s\n' "$got"
+            exit 1
+          fi
+
       - name: Render badil sweep TTL
         run: |
           # GitHub runs this step with bash -e and no pipefail: without it a failed helm template would print nothing.

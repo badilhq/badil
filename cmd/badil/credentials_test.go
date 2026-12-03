@@ -1,14 +1,14 @@
-package github_test
+package main
 
 import (
 	"context"
 	"testing"
 
-	"github.com/badilhq/badil/internal/github"
+	forgegithub "github.com/badilhq/badil/internal/forge/github"
 )
 
 // TestGitopsCredentials checks GITOPS_REPO_TOKEN authenticates the git calls,
-// with the default or the configured username.
+// with the forge's default username or the configured one.
 func TestGitopsCredentials(t *testing.T) {
 	cases := []struct {
 		name, username, token string
@@ -22,7 +22,8 @@ func TestGitopsCredentials(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			user, password, err := github.GitopsCredentials(tc.username, tc.token)(context.Background())
+			creds := gitopsCredentials(tc.username, new(forgegithub.Forge).GitUsername(), tc.token)
+			user, password, err := creds(context.Background())
 			if err != nil || user != tc.wantUser || password != tc.wantPass {
 				t.Errorf("credentials = %q, %q, %v; want %q, %q", user, password, err, tc.wantUser, tc.wantPass)
 			}

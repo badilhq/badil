@@ -45,7 +45,7 @@ type Recorder interface {
 	PreviewCreated()
 }
 
-// Applier writes the gitops repo: store.GitHubStore.Apply.
+// Applier writes the gitops repo: store.GitStore.Apply.
 type Applier interface {
 	Apply(ctx context.Context, op Op) (Result, error)
 }

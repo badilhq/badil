@@ -69,7 +69,8 @@ type Server struct {
 	// waits.
 	app   *app.App
 	forge forge.Forge
-	// webhooks verifies and parses the deliveries of /webhooks/github.
+	// webhooks verifies and parses the deliveries of /webhooks/<its name>,
+	// nil when the server has no webhook route.
 	webhooks    forge.WebhookParser
 	metrics     Recorder
 	deployToken string
@@ -89,8 +90,10 @@ type Server struct {
 	router       chi.Router
 }
 
-// NewServer returns the server of the webhooks webhooks parses, over the
-// application services a (non-nil) and the forge f, configured by opts. The deploy API is served only when deployToken is set,
+// NewServer returns the server of the webhooks webhooks parses, on
+// POST /webhooks/<webhooks.Name()> (no webhook route when webhooks is nil),
+// over the application services a (non-nil) and the forge f, configured by
+// opts. The deploy API is served only when deployToken is set,
 // and the read API when deployToken or the read token is.
 func NewServer(
 	a *app.App,
@@ -115,7 +118,9 @@ func NewServer(
 	r.Use(middleware.RequestID)
 	r.Use(accessLog)
 	r.Get(healthzPath, s.handleHealthz)
-	r.Post("/webhooks/github", s.handleWebhook)
+	if webhooks != nil {
+		r.Post("/webhooks/"+webhooks.Name(), s.handleWebhook)
+	}
 	if s.statusToken != "" && s.app.HasStatus() {
 		r.With(requireBearer(s.statusToken)).Post(statusPath, s.handleStatusEvent)
 	}

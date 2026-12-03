@@ -138,6 +138,13 @@ linters:
             - "github.com/badilhq/badil/internal/app$"
             - "github.com/badilhq/badil/internal/forge$"
             - "github.com/badilhq/badil/internal/lifecycle$"
+        baseurl:
+          list-mode: strict
+          files:
+            - "**/internal/baseurl/*.go"
+            - "!$test"
+          allow:
+            - "$gostd"
         store adapter:
           list-mode: lax
           files:
@@ -145,11 +152,11 @@ linters:
             - "**/internal/store/**/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -218,54 +225,14 @@ linters:
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/archtest$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-        github adapter:
-          list-mode: lax
-          files:
-            - "**/internal/github/*.go"
-            - "!$test"
-          deny:
-            - pkg: "github.com/badilhq/badil/internal/store$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/store/storetest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/forge/github$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/namespace$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/status$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/status/kube$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/metrics$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/server$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/server/mocks$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/api$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/apiclient$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/config$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/chartvalues$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/fakegithub$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/expiry$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/expiry/kube$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/archtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
         namespace adapter:
           list-mode: lax
           files:
             - "**/internal/namespace/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -273,8 +240,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/status$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -308,6 +273,8 @@ linters:
             - "**/internal/status/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -315,8 +282,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -350,6 +315,8 @@ linters:
             - "**/internal/status/kube/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -357,8 +324,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -390,6 +355,8 @@ linters:
             - "**/internal/expiry/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -397,8 +364,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -432,6 +397,8 @@ linters:
             - "**/internal/expiry/kube/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -439,8 +406,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -472,6 +437,8 @@ linters:
             - "**/internal/metrics/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -479,8 +446,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -515,6 +480,8 @@ linters:
             - "**/internal/server/**/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -522,8 +489,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -553,6 +518,8 @@ linters:
             - "**/internal/api/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -560,8 +527,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
@@ -595,6 +560,8 @@ linters:
             - "**/internal/apiclient/*.go"
             - "!$test"
           deny:
+            - pkg: "github.com/badilhq/badil/internal/baseurl$"
+              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/store/storetest$"
@@ -602,8 +569,6 @@ linters:
             - pkg: "github.com/badilhq/badil/internal/forge/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/forge/github/githubtest$"
-              desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
-            - pkg: "github.com/badilhq/badil/internal/github$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows
             - pkg: "github.com/badilhq/badil/internal/namespace$"
               desc: adapters import only domain, use cases and the adapters docs/ARCHITECTURE.md allows

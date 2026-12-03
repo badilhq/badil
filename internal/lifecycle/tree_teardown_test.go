@@ -31,7 +31,7 @@ type teardownGitHub struct {
 }
 
 // open returns a store over g.
-func (g *teardownGitHub) open(t *testing.T) *store.GitHubStore {
+func (g *teardownGitHub) open(t *testing.T) *store.GitStore {
 	t.Helper()
 	var extra map[string]string
 	if g.badil != "" {

@@ -33,7 +33,7 @@ type waitAnswer struct {
 type served struct {
 	httpSrv *http.Server
 	srv     *server.Server
-	st      *store.GitHubStore
+	st      *store.GitStore
 	remote  *storetest.Remote
 	base    string
 }

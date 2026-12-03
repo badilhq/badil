@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -15,8 +16,8 @@ import (
 	"github.com/badilhq/badil/internal/app"
 	"github.com/badilhq/badil/internal/config"
 	expirykube "github.com/badilhq/badil/internal/expiry/kube"
+	"github.com/badilhq/badil/internal/forge"
 	forgegithub "github.com/badilhq/badil/internal/forge/github"
-	"github.com/badilhq/badil/internal/github"
 	"github.com/badilhq/badil/internal/metrics"
 	"github.com/badilhq/badil/internal/namespace"
 	"github.com/badilhq/badil/internal/server"
@@ -30,7 +31,7 @@ import (
 const shutdownTimeout = 25 * time.Second
 
 // appCheckTimeout bounds serve's startup check of the GitHub App
-// credentials (newCheckedApp).
+// credentials (newGitHub).
 const appCheckTimeout = 30 * time.Second
 
 func main() {
@@ -78,7 +79,7 @@ func serveCmd() *cobra.Command {
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 
-			ghApp, err := newCheckedApp(ctx, cfg)
+			p, err := newProvider(ctx, cfg)
 			if err != nil {
 				return err
 			}
@@ -90,7 +91,7 @@ func serveCmd() *cobra.Command {
 				return err
 			}
 			wake := app.NewWake()
-			st, f, err := newStoreAndForge(ctx, ghApp, cfg,
+			st, err := newStore(ctx, p, cfg,
 				append(statusHooks(previewStatus, wake), store.WithMetrics(m))...)
 			if err != nil {
 				return err
@@ -99,10 +100,10 @@ func serveCmd() *cobra.Command {
 			previewStatus.Start(ctx, st)
 
 			a := app.New(app.Config{
-				Store: st, Forge: f, Metrics: m, Namespaces: namespaces, Wake: wake, Status: previewStatus,
+				Store: st, Forge: p, Metrics: m, Namespaces: namespaces, Wake: wake, Status: previewStatus,
 				Expiry: expiry,
 			})
-			srv := server.NewServer(a, f, f, cfg.DeployToken,
+			srv := server.NewServer(a, p, p, cfg.DeployToken,
 				server.WithMetrics(m),
 				server.WithStatusToken(cfg.StatusToken),
 				server.WithReadToken(cfg.ReadToken), server.WithPreviewTTL(ttl))
@@ -121,7 +122,7 @@ func serveCmd() *cobra.Command {
 				metricsSrv = server.StartMetricsServer(ctx, cfg.MetricsAddr, m.Handler(), os.Exit)
 			}
 			a.Go(func() { app.RunCatchUp(ctx, catchUp) })
-			a.StartSweepLoop(ctx, app.SweepAPI(st, f, m, expiry), catchUp, m, interval, ttl)
+			a.StartSweepLoop(ctx, app.SweepAPI(st, p, m, expiry), catchUp, m, interval, ttl)
 
 			<-ctx.Done()
 			slog.InfoContext(ctx, "shutting down server")
@@ -137,20 +138,40 @@ func serveCmd() *cobra.Command {
 	}
 }
 
-// newCheckedApp builds the GitHub App from cfg (newApp), then checks its
-// credentials and the installation cfg.InstallationID (github.CheckApp)
-// within appCheckTimeout.
-func newCheckedApp(ctx context.Context, cfg *config.Config) (*github.App, error) {
-	app, err := newApp(cfg)
+// newProvider builds the forge cfg.Forge selects. config.Load accepts only
+// the forges it builds.
+func newProvider(ctx context.Context, cfg *config.Config) (forge.Provider, error) {
+	switch cfg.Forge {
+	case forgegithub.Name:
+		f, err := newGitHub(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return f, nil
+	default:
+		return nil, fmt.Errorf("FORGE %q has no provider", cfg.Forge)
+	}
+}
+
+// newGitHub builds the GitHub forge from the GITHUB_* settings
+// (forgegithub.LoadSettings, forgegithub.NewFromSettings), then checks its
+// App's credentials and installation (forgegithub.Forge.Check) within
+// appCheckTimeout.
+func newGitHub(ctx context.Context) (*forgegithub.Forge, error) {
+	s, err := forgegithub.LoadSettings()
+	if err != nil {
+		return nil, fmt.Errorf("loading config: %w", err)
+	}
+	f, err := forgegithub.NewFromSettings(s)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, appCheckTimeout)
 	defer cancel()
-	if err = github.CheckApp(ctx, app, cfg.InstallationID); err != nil {
+	if err = f.Check(ctx); err != nil {
 		return nil, fmt.Errorf("github app check: %w", err)
 	}
-	return app, nil
+	return f, nil
 }
 
 // loadStatus reads the previews' status back into s (status.Store.Load),
@@ -173,72 +194,53 @@ func statusHooks(s *status.Store, wake *app.Wake) []store.Option {
 	}
 }
 
-// newStoreAndForge builds the gitops repo store and the GitHub forge from
-// cfg (newForge). The store commits as newForge's identity, signed with
-// cfg.GitOpsSigningKey when set, matches pr-urls with the forge's rule,
-// clones the gitops repo cfg.GitOpsRepoURL into cfg.GitOpsCloneDir with the
-// credentials of github.GitopsCredentials and is configured by opts; an
-// identity that can't be resolved or a failed clone is an error.
-func newStoreAndForge(
-	ctx context.Context, app *github.App, cfg *config.Config, opts ...store.Option,
-) (*store.GitHubStore, *forgegithub.Forge, error) {
-	f, identity, err := newForge(ctx, app, cfg)
+// newStore builds the gitops repo store. It commits as commitIdentity's
+// identity, signed with cfg.GitOpsSigningKey when set, clones the gitops repo
+// cfg.GitOpsRepoURL into cfg.GitOpsCloneDir with the credentials of
+// gitopsCredentials and is configured by opts; an identity that can't be
+// resolved or a failed clone is an error.
+func newStore(
+	ctx context.Context, p forge.Provider, cfg *config.Config, opts ...store.Option,
+) (*store.GitStore, error) {
+	identity, err := commitIdentity(ctx, p, cfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	st, err := store.Open(ctx, store.CloneConfig{
+	return store.Open(ctx, store.CloneConfig{
 		URL:         cfg.GitOpsRepoURL,
 		Dir:         cfg.GitOpsCloneDir,
-		Credentials: github.GitopsCredentials(cfg.GitOpsRepoUsername, cfg.GitOpsRepoToken),
+		Credentials: gitopsCredentials(cfg.GitOpsRepoUsername, p.GitUsername(), cfg.GitOpsRepoToken),
 	}, identity, append(opts, store.WithSigningKey(cfg.GitOpsSigningKey))...)
-	if err != nil {
-		return nil, nil, err
-	}
-	return st, f, nil
 }
 
-// newForge returns the GitHub forge of cfg.GitHubURL over a client on the
-// transport of the installation cfg.InstallationID of app, and the gitops
-// commit identity: cfg.GitOpsCommitName and cfg.GitOpsCommitEmail when set,
-// else the App's bot (github.CommitIdentity). Every client is on app's API
-// base (github.App.Client).
-func newForge(
-	ctx context.Context, app *github.App, cfg *config.Config,
-) (*forgegithub.Forge, store.CommitIdentity, error) {
-	client := app.Client(app.InstallationTransport(cfg.InstallationID))
-	id := store.CommitIdentity{Name: cfg.GitOpsCommitName, Email: cfg.GitOpsCommitEmail}
-	if id.Name == "" {
-		bot, err := github.CommitIdentity(ctx, app.Client(app.AppsTransport()), client, cfg.GitHubURL)
-		if err != nil {
-			return nil, store.CommitIdentity{}, fmt.Errorf("gitops commit identity: %w", err)
-		}
-		id = store.CommitIdentity(bot)
+// commitIdentity returns the gitops commit identity: cfg.GitOpsCommitName
+// and cfg.GitOpsCommitEmail when set, else badil's identity on the forge
+// (forge.Provider.CommitIdentity).
+func commitIdentity(ctx context.Context, p forge.Provider, cfg *config.Config) (store.CommitIdentity, error) {
+	if cfg.GitOpsCommitName != "" {
+		return store.CommitIdentity{Name: cfg.GitOpsCommitName, Email: cfg.GitOpsCommitEmail}, nil
 	}
-	f, err := forgegithub.New(client, app, cfg.InstallationID, cfg.GitHubURL)
+	name, email, err := p.CommitIdentity(ctx)
 	if err != nil {
-		return nil, store.CommitIdentity{}, err
+		return store.CommitIdentity{}, fmt.Errorf("gitops commit identity: %w", err)
 	}
-	return f, id, nil
+	return store.CommitIdentity{Name: name, Email: email}, nil
+}
+
+// gitopsCredentials authenticates the store's git calls with token
+// (GITOPS_REPO_TOKEN), as username (GITOPS_REPO_USERNAME) or, when it is
+// empty, defaultUsername, the forge's (forge.Provider.GitUsername).
+func gitopsCredentials(username, defaultUsername, token string) func(context.Context) (string, string, error) {
+	user := cmp.Or(username, defaultUsername)
+	return func(context.Context) (string, string, error) {
+		return user, token, nil
+	}
 }
 
 // closeStore removes the store's clone directory when it made one, logging a
 // failure.
-func closeStore(ctx context.Context, st *store.GitHubStore) {
+func closeStore(ctx context.Context, st *store.GitStore) {
 	if err := st.Close(); err != nil {
 		slog.Default().WarnContext(ctx, "removing the gitops clone failed", slog.String("err", err.Error()))
 	}
-}
-
-// newApp builds the GitHub App from the loaded config.
-func newApp(cfg *config.Config) (*github.App, error) {
-	app, err := github.NewApp(github.AppConfig{
-		AppID:         cfg.AppID,
-		PrivateKey:    cfg.PrivateKey,
-		WebhookSecret: cfg.WebhookSecret,
-		APIURL:        cfg.GitHubAPIURL,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("creating github app: %w", err)
-	}
-	return app, nil
 }
