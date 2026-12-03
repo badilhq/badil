@@ -19,7 +19,7 @@ The key's syntax and errors are in [`paths`](CONFIGURATION.md#servicesnamepaths)
 
 ### Touched services
 
-Path filters apply on every reconcile that deploys: an open PR with a target, whatever the action, `unlabeled` included. When a service of the PR's repo declares `paths`, badil lists the files the PR changes against its base (`GET /repos/{owner}/{repo}/pulls/{number}/files`, every page of 100).
+Path filters apply on every reconcile that deploys: an open PR with a target, whatever the event, a label removal included. When a service of the PR's repo declares `paths`, badil lists the files the PR changes against its base (`GET /repos/{owner}/{repo}/pulls/{number}/files`, every page of 100).
 
 A service without `paths` is always touched. A service with `paths` is touched when a changed file matches one of its patterns. With the example:
 
@@ -35,7 +35,7 @@ A renamed file touches a service when its new path or its previous path matches:
 
 ### More than 3,000 files
 
-GitHub lists at most 3,000 files of a PR. When the PR's `changed_files` exceeds 3,000, every service of its repo is touched and no file is listed.
+The GitHub adapter lists at most 3,000 files of a PR. When the listing returns 3,000 files and the PR's `changed_files` exceeds 3,000, the list is incomplete and every service of its repo is touched.
 
 ### Failed listing
 

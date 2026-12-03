@@ -238,7 +238,7 @@ Reaching `/v1` through the chart's Ingress needs `ingress.api: true`.
 Receives the GitHub App's deliveries.
 
 - **Availability:** always.
-- **Auth:** `X-Hub-Signature-256` is verified; 401 on mismatch. A delivery whose installation is not `GITHUB_INSTALLATION_ID` gets 403; `ping` is exempt.
+- **Auth:** `X-Hub-Signature-256` is verified; 401 on mismatch. A delivery whose installation is not `GITHUB_INSTALLATION_ID` gets 403 `delivery not allowed`; `ping` is exempt.
 - **Request:** a GitHub webhook delivery.
 - **Response:** 200.
 - **Errors:** parse failures and handler panics are logged and answered 200.
@@ -247,8 +247,10 @@ Each event is handled as follows:
 
 | Event | Condition | Action |
 |---|---|---|
-| `pull_request` | action `opened`, `reopened`, `synchronize`, `labeled`, `unlabeled` or `closed` | async reconcile: see [Label flow](EVENTS.md#label-flow) |
-| `pull_request` | any other action | log only |
+| `pull_request` | action `opened`, `reopened`, `synchronize`, `labeled`, `unlabeled` or `closed` | async reconcile of the PR's `opened`, `reopened`, `updated` or `closed` event: see [Label flow](EVENTS.md#label-flow) |
+| `pull_request` | any other action | log only (`webhook pull_request ignored`) |
+| `issue_comment` | action `created` on a pull request | the [PR command](EVENTS.md#pr-commands) when the body is `/preview redeploy`, else nothing |
+| `issue_comment` | any other action, or a comment on an issue | nothing |
 | `push` | to the default branch of the gitops repo (`GITOPS_REPO_URL`), not a deletion | async config sync: see [Push](CLEANUP.md#push) |
 | `push` | any other push | log only |
 | any other event | | structured log only |
