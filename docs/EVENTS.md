@@ -17,7 +17,7 @@ badil answers `opened`, `reopened`, `synchronize`, `labeled`, `unlabeled` and `c
 5. The PR is torn down from every other preview it may still be pinned in (the [cleanup set](#cleanup-set)), before anything is deployed.
 6. An open PR with a target deploys to the target slug (see [Deploy step](#deploy-step)).
 
-   Steps 5 and 6 are one commit, pushed again on a moved remote head (see [Reads and writes through the gitops repo](ARCHITECTURE.md#reads-and-writes-through-the-gitops-repo)). Its subject is `chore(preview): deploy <owner>/<repo>#<n> to <slug>` when a service was deployed, followed by `, unpin from <slug>, …` when the PR left other previews, and `chore(preview): unpin <owner>/<repo>#<n> from <slug>, …` otherwise. Its body has one line per change, by slug: `<slug>: pin <service>@<sha7>`, `<slug>: unpin <service>` or `<slug>: delete`. The PR comments are posted once the commit is pushed, one per PR and preview, and link to it. When the PR's files can't be listed, or the target preview can't be read, the commit holds only step 5 and the reconcile fails.
+   Steps 5 and 6 are one commit, pushed again on a moved remote head (see [Reads and writes through the gitops repo](ARCHITECTURE.md#reads-and-writes-through-the-gitops-repo)). Its subject is `chore(preview): deploy <repo path>#<n> to <slug>` when a service was deployed, followed by `, unpin from <slug>, …` when the PR left other previews, and `chore(preview): unpin <repo path>#<n> from <slug>, …` otherwise, `<repo path>` being the PR's repository path (`owner/repo` on GitHub). Its body has one line per change, by slug: `<slug>: pin <service>@<sha7>`, `<slug>: unpin <service>` or `<slug>: delete`. The PR comments are posted once the commit is pushed, one per PR and preview, and link to it. When the PR's files can't be listed, or the target preview can't be read, the commit holds only step 5 and the reconcile fails.
 7. An open PR with conflicting named labels gets no preview. Its comment is replaced last by:
 
    ```
@@ -177,7 +177,7 @@ A refused PR is refused like a held one: its teardowns from its other previews a
 ```
 ## ⚠️ Preview: `<slug>`
 
-`<login>` added the `<label>` label but does not have write access to `<owner>/<repo>`, so badil does not deploy this PR. Someone with write access must add the label again.
+`<login>` added the `<label>` label but does not have write access to `<repo path>`, so badil does not deploy this PR. Someone with write access must add the label again.
 ```
 
 or, when no `labeled` event of the target's labels is found, `<label>` then naming the target's labels joined with `, `:
@@ -239,7 +239,7 @@ With `CLEANUP_INTERVAL` unset, it runs only at start. Each run, listing and queu
 
 ### Which PRs
 
-The repos are the distinct `<GITHUB_URL>/<owner>/<repo>` of the services in `badil.yaml` (`https://github.com/<owner>/<repo>` by default), the URLs that match a delivery's repo (URLs on another host and other URL forms never do). Each repo's open PRs are listed with `GET /repos/{owner}/{repo}/pulls?state=open&per_page=100`, every page: about one REST call per repo and page per run. A repo whose listing fails is logged (`catch-up list failed`, with `repo` and `err`) and skipped; the other repos go on.
+The repos are the distinct repository paths, compared in any letter case, of the services in `badil.yaml` whose `repo` is `<GITHUB_URL>/<owner>/<repo>` (`https://github.com/<owner>/<repo>` by default), the URLs that match a delivery's repo (URLs on another host and other URL forms never do). Each repo's open PRs are listed with `GET /repos/{owner}/{repo}/pulls?state=open&per_page=100`, every page: about one REST call per repo and page per run. A repo whose listing fails is logged (`catch-up list failed`, with `repo` and `err`) and skipped; the other repos go on.
 
 Each listed PR is decided in this order:
 
@@ -247,7 +247,7 @@ Each listed PR is decided in this order:
 2. A fork PR is not reconciled.
 3. A PR whose preview the sweeper expired for `CLEANUP_TTL` (see [Expired PRs](OPERATIONS.md#expired-prs)) is skipped while its head SHA is the one it was expired at. Once it has another head SHA, its record is cleared and it goes on. A record that can't be read is logged (`catch-up expiry read failed`, with `repo`, `pr_number` and `err`) and the PR goes on.
 4. The PR's labels resolve its target preview (see [Target preview](#target-preview)). A PR whose named labels conflict has no target, so it can't be pinned, and goes on to step 6.
-5. A PR is pinned at head when its target's `values.yaml` has an entry whose `metadata.pr-url` names the PR (its owner, repo and number, owner and repo in any letter case) and whose `commitSha` is its head SHA. It is skipped. A target that does not exist pins nothing; one that can't be read is logged (`catch-up preview read failed`) and the PR goes on to step 6.
+5. A PR is pinned at head when its target's `values.yaml` has an entry whose `metadata.pr-url` names the PR (its repository path and number, the path in any letter case) and whose `commitSha` is its head SHA. It is skipped. A target that does not exist pins nothing; one that can't be read is logged (`catch-up preview read failed`) and the PR goes on to step 6.
 6. A PR is skipped when it is in the seen map at its head SHA, or when a catch-up reconcile of it is still queued or running.
 7. Any other PR is reconciled.
 

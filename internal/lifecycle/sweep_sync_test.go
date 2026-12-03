@@ -144,6 +144,7 @@ func TestSweep_SyncComments(t *testing.T) {
 				written := *f.g.file("feature-x")
 				want := preview.BuildSummary(
 					githubtest.Forge.ParsePRURL,
+					githubtest.Forge.CommitURL,
 					"feature-x",
 					written,
 					preview.URLConfig{},

@@ -76,7 +76,7 @@ func (s *Server) handlePullRequest(ctx context.Context, ev forge.Event) {
 	e := ev.PullRequest
 	slog.InfoContext(ctx, "webhook pull_request",
 		slog.String("action", e.Action),
-		slog.String("repo", e.FullName),
+		slog.String("repo", e.Repo),
 		slog.Int("pr_number", e.Number),
 		slog.String("head_ref", e.HeadRef),
 		slog.String("head_sha", e.HeadSHA),

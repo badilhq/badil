@@ -1,6 +1,8 @@
 // Package forge defines what badil needs from the forge hosting the service
 // repos: pull request reads, the preview comment and webhook deliveries,
-// through neutral types.
+// through neutral types. A repository is named by its path on the forge, of
+// any depth (owner/repo on GitHub, group/.../repo elsewhere); two paths
+// name the same repository when they are equal ignoring case.
 package forge
 
 import (
@@ -31,35 +33,37 @@ var (
 // Forge reads pull requests, upserts badil's comment on them and owns the
 // forge's repo and pull request URL rules.
 type Forge interface {
-	// GetPullRequest reads owner/repo#number. Lookup failures are returned
-	// as errors.
-	GetPullRequest(ctx context.Context, owner, repo string, number int) (*PullRequest, error)
-	// ListChangedFiles lists the files owner/repo#number changes, every page,
-	// at most MaxListedFiles. A failure on any page is returned as an error.
-	ListChangedFiles(ctx context.Context, owner, repo string, number int) ([]ChangedFile, error)
-	// ListOpenPullRequests lists the open pull requests of owner/repo, every
-	// page. Their ChangedFiles is 0: the listing does not return it. A
-	// failure on any page is returned as an error.
-	ListOpenPullRequests(ctx context.Context, owner, repo string) ([]PullRequest, error)
-	// LabelledBy returns who last added one of labels to owner/repo#number:
-	// the actor's login and the label name of the newest labeled event of the
+	// GetPullRequest reads repo#number, repo being the repository's path on
+	// the forge. Lookup failures are returned as errors.
+	GetPullRequest(ctx context.Context, repo string, number int) (*PullRequest, error)
+	// ListChangedFiles lists the files repo#number changes, every page, at
+	// most MaxListedFiles. A failure on any page is returned as an error.
+	ListChangedFiles(ctx context.Context, repo string, number int) ([]ChangedFile, error)
+	// ListOpenPullRequests lists the open pull requests of repo, every page.
+	// Their ChangedFiles is 0: the listing does not return it. A failure on
+	// any page is returned as an error.
+	ListOpenPullRequests(ctx context.Context, repo string) ([]PullRequest, error)
+	// LabelledBy returns who last added one of labels to repo#number: the
+	// actor's login and the label name of the newest labeled event of the
 	// issue whose label name equals one of labels, reading every page of its
 	// events. The bool is false when no such event exists. A failure on any
 	// page is returned as an error.
-	LabelledBy(ctx context.Context, owner, repo string, number int, labels []string) (string, string, bool, error)
-	// CanWrite reports whether login has write access to owner/repo: the
-	// write, maintain or admin role. A login the forge does not know
-	// (ErrNotFound) has none, and no error is returned.
-	CanWrite(ctx context.Context, owner, repo, login string) (bool, error)
-	// UpsertComment posts body as badil's comment on owner/repo#number: the
+	LabelledBy(ctx context.Context, repo string, number int, labels []string) (string, string, bool, error)
+	// CanWrite reports whether login has write access to repo: the write,
+	// maintain or admin role. A login the forge does not know (ErrNotFound)
+	// has none, and no error is returned.
+	CanWrite(ctx context.Context, repo, login string) (bool, error)
+	// UpsertComment posts body as badil's comment on repo#number: the
 	// existing one is updated, or a new one is created.
-	UpsertComment(ctx context.Context, owner, repo string, number int, body string) error
-	// ParseRepoURL returns the owner and repo of u, a git URL of a repository
-	// on the forge's host. ok is false for any other URL.
-	ParseRepoURL(u string) (owner, repo string, ok bool)
-	// ParsePRURL returns the owner, repo and number of u, a pull request URL
-	// on the forge's host. ok is false for any other URL.
-	ParsePRURL(u string) (owner, repo string, number int, ok bool)
+	UpsertComment(ctx context.Context, repo string, number int, body string) error
+	// ParseRepoURL returns the repository path of u, a git URL of a
+	// repository on the forge's host. ok is false for any other URL.
+	ParseRepoURL(u string) (repo string, ok bool)
+	// ParsePRURL returns the repository path and number of u, a pull request
+	// URL on the forge's host. ok is false for any other URL.
+	ParsePRURL(u string) (repo string, number int, ok bool)
+	// CommitURL returns the web URL of commit sha of repo.
+	CommitURL(repo, sha string) string
 }
 
 // WebhookParser verifies, parses and checks the forge's webhook deliveries.
@@ -83,12 +87,12 @@ type PullRequest struct {
 	URL string
 	// Labels holds the names of the PR's labels.
 	Labels []string
-	// FullName is the base repository's owner/repo.
-	FullName string
-	// HeadFullName is the head repository's owner/repo; it differs from
-	// FullName on a fork PR.
-	HeadFullName string
-	// Number is the PR's number in FullName.
+	// Repo is the base repository's path on the forge.
+	Repo string
+	// HeadRepo is the head repository's path; it differs from Repo on a
+	// fork PR.
+	HeadRepo string
+	// Number is the PR's number in Repo.
 	Number int
 	// ChangedFiles is the number of files the PR changes (changed_files).
 	ChangedFiles int
@@ -96,7 +100,7 @@ type PullRequest struct {
 
 // Fork reports whether p's head repository is not its base repository.
 func (p PullRequest) Fork() bool {
-	return !strings.EqualFold(p.HeadFullName, p.FullName)
+	return !strings.EqualFold(p.HeadRepo, p.Repo)
 }
 
 // ChangedFile is a file a pull request changes, its path relative to the
@@ -139,11 +143,9 @@ type Event struct {
 
 // PullRequestEvent is a pull request delivery's payload.
 type PullRequestEvent struct {
-	// Owner and Repo name the repository; FullName is owner/repo.
-	Owner    string
-	Repo     string
-	FullName string
-	Number   int
+	// Repo is the repository's path on the forge.
+	Repo   string
+	Number int
 	// Action is the webhook action (opened, labeled, ...).
 	Action string
 	// Label is the added or removed label, on labeled and unlabeled.
@@ -158,8 +160,8 @@ type PullRequestEvent struct {
 
 // PushEvent is a push delivery's payload.
 type PushEvent struct {
-	// FullName is the pushed repository's owner/repo.
-	FullName string
+	// Repo is the pushed repository's path on the forge.
+	Repo string
 	// Ref is the pushed ref, e.g. refs/heads/main.
 	Ref string
 	// DefaultBranch is the repository's default branch.
@@ -172,10 +174,8 @@ type PushEvent struct {
 
 // CommentEvent is an issue_comment delivery's payload.
 type CommentEvent struct {
-	// Owner and Repo name the repository; FullName is owner/repo.
-	Owner    string
-	Repo     string
-	FullName string
+	// Repo is the repository's path on the forge.
+	Repo string
 	// Number is the issue's or pull request's number.
 	Number int
 	// Action is the webhook action (created, edited, deleted).

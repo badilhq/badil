@@ -89,8 +89,8 @@ func (s *Server) previewJSON(v app.PreviewView) api.PreviewJSON {
 	return out
 }
 
-// pinnedJSON returns the pin of the pinned entry svc, its PR's repo and number
-// parsed from its pr-url with parse.
+// pinnedJSON returns the pin of the pinned entry svc, its PR's repository path
+// and number parsed from its pr-url with parse.
 func pinnedJSON(parse preview.PRURLParser, svc *preview.ServiceEntry) *api.PinnedJSON {
 	p := &api.PinnedJSON{SHA: svc.CommitSha}
 	if svc.Metadata == nil {
@@ -98,8 +98,8 @@ func pinnedJSON(parse preview.PRURLParser, svc *preview.ServiceEntry) *api.Pinne
 	}
 	p.Author = svc.Metadata.PRAuthor
 	p.PR.URL = svc.Metadata.PRURL
-	if owner, repo, number, ok := parse(svc.Metadata.PRURL); ok {
-		p.PR.Repo, p.PR.Number = owner+"/"+repo, number
+	if repo, number, ok := parse(svc.Metadata.PRURL); ok {
+		p.PR.Repo, p.PR.Number = repo, number
 	}
 	return p
 }

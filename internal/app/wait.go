@@ -27,11 +27,12 @@ const (
 	reasonReconcileFailed = "reconcile failed"
 )
 
-// PRQuery is the PR a wait is for, and the SHA waited for, "" when any.
+// PRQuery is the PR a wait is for, Repo being its repository path, and the
+// SHA waited for, "" when any.
 type PRQuery struct {
-	Owner, Repo string
-	Number      int
-	SHA         string
+	Repo   string
+	Number int
+	SHA    string
 }
 
 // WaitResult is the state of a wait: its state, the reason of a failed,
@@ -76,10 +77,10 @@ func (a *App) EvaluatePRWait(ctx context.Context, q PRQuery) (*WaitResult, error
 	if err != nil {
 		return nil, err
 	}
-	if len(catalog.ServicesForRepo(a.forge.ParseRepoURL, q.Owner, q.Repo)) == 0 {
+	if len(catalog.ServicesForRepo(a.forge.ParseRepoURL, q.Repo)) == 0 {
 		return newWaitResult(stateRefused, lifecycle.RepoNotInCatalogReason, "", q.SHA), nil
 	}
-	target := lifecycle.Target{Owner: q.Owner, Repo: q.Repo, Number: q.Number}
+	target := lifecycle.Target{Repo: q.Repo, Number: q.Number}
 	if o, ok := a.outcomes.get(lifecycle.PRKey(target)); ok && (q.SHA == "" || shaMatch(q.SHA, o.HeadSHA)) {
 		if state, reason, decided := outcomeState(o.ReconcileResult); decided {
 			return newWaitResult(state, reason, "", cmp.Or(q.SHA, o.HeadSHA)), nil
@@ -91,7 +92,7 @@ func (a *App) EvaluatePRWait(ctx context.Context, q PRQuery) (*WaitResult, error
 	}
 	byPR := func(svc *preview.ServiceEntry) bool {
 		return svc.CommitSha != "" && svc.Metadata != nil &&
-			preview.MatchesPR(a.forge.ParsePRURL, svc.Metadata.PRURL, q.Owner, q.Repo, q.Number)
+			preview.MatchesPR(a.forge.ParsePRURL, svc.Metadata.PRURL, q.Repo, q.Number)
 	}
 	for _, v := range views {
 		for i := range v.Values.Services {

@@ -117,7 +117,7 @@ func (c *CatchUp) Run(ctx context.Context) {
 	var stats catchUpStats
 	repos := catalog.Repos(c.api.Forge.ParseRepoURL)
 	stats.repos = len(repos)
-	// listings holds, by lowercased owner/repo, the PRKeys of the open PRs of
+	// listings holds, by lowercased repository path, the PRKeys of the open PRs of
 	// each repo whose listing succeeded.
 	listings := map[string]map[string]bool{}
 	for _, r := range repos {
@@ -125,11 +125,11 @@ func (c *CatchUp) Run(ctx context.Context) {
 			break
 		}
 		listedAt := time.Now()
-		prs, listErr := c.api.Forge.ListOpenPullRequests(ctx, r.Owner, r.Repo)
+		prs, listErr := c.api.Forge.ListOpenPullRequests(ctx, r)
 		if listErr != nil {
 			stats.listErrors++
 			slog.WarnContext(ctx, "catch-up list failed",
-				slog.String("repo", r.Owner+"/"+r.Repo),
+				slog.String("repo", r),
 				slog.String("err", listErr.Error()),
 			)
 			continue
@@ -138,7 +138,7 @@ func (c *CatchUp) Run(ctx context.Context) {
 		for _, pr := range prs {
 			listed[PRKey(catchUpEvent(pr).Target)] = true
 		}
-		listings[strings.ToLower(r.Owner+"/"+r.Repo)] = listed
+		listings[strings.ToLower(r)] = listed
 		for _, pr := range prs {
 			if ctx.Err() != nil {
 				break
@@ -160,16 +160,16 @@ func (c *CatchUp) Run(ctx context.Context) {
 
 // pruneExpiry drops from the expiry store, when set, the record of a PR
 // whose repo is not one of repos, or whose repo was listed in listings
-// (lowercased owner/repo to the PRKeys of its open PRs) without it. Records
+// (lowercased repository path to the PRKeys of its open PRs) without it. Records
 // of repos whose listing failed or was not reached are kept. A failure is
 // logged as a warning.
-func (c *CatchUp) pruneExpiry(ctx context.Context, repos []catalog.Repo, listings map[string]map[string]bool) {
+func (c *CatchUp) pruneExpiry(ctx context.Context, repos []string, listings map[string]map[string]bool) {
 	if c.api.Expiry == nil {
 		return
 	}
 	inCatalog := map[string]bool{}
 	for _, r := range repos {
-		inCatalog[strings.ToLower(r.Owner+"/"+r.Repo)] = true
+		inCatalog[strings.ToLower(r)] = true
 	}
 	keep := func(key string) bool {
 		repo, _, _ := strings.Cut(key, "#")
@@ -230,7 +230,7 @@ func (c *CatchUp) expired(ctx context.Context, pr forge.PullRequest) bool {
 	switch {
 	case err != nil:
 		slog.WarnContext(ctx, "catch-up expiry read failed",
-			slog.String("repo", pr.FullName),
+			slog.String("repo", pr.Repo),
 			slog.Int("pr_number", pr.Number),
 			slog.String("err", err.Error()),
 		)
@@ -264,17 +264,16 @@ func (c *CatchUp) pinnedAtHead(ctx context.Context, slug string, pr forge.PullRe
 		if !errors.Is(err, ErrNotFound) {
 			slog.WarnContext(ctx, "catch-up preview read failed",
 				slog.String("slug", slug),
-				slog.String("repo", pr.FullName),
+				slog.String("repo", pr.Repo),
 				slog.Int("pr_number", pr.Number),
 				slog.String("err", err.Error()),
 			)
 		}
 		return false
 	}
-	owner, repo, _ := strings.Cut(pr.FullName, "/")
 	return slices.ContainsFunc(vals.Services, func(svc preview.ServiceEntry) bool {
 		return svc.Metadata != nil && svc.CommitSha == pr.HeadSHA &&
-			preview.MatchesPR(c.api.Forge.ParsePRURL, svc.Metadata.PRURL, owner, repo, pr.Number)
+			preview.MatchesPR(c.api.Forge.ParsePRURL, svc.Metadata.PRURL, pr.Repo, pr.Number)
 	})
 }
 
@@ -307,9 +306,8 @@ func (c *CatchUp) release(pr forge.PullRequest, res ReconcileResult) {
 // catchUpEvent is the synchronize event of the listed pr, with its labels
 // and head SHA.
 func catchUpEvent(pr forge.PullRequest) Event {
-	owner, repo, _ := strings.Cut(pr.FullName, "/")
 	return Event{
-		Target:  Target{Owner: owner, Repo: repo, FullName: pr.FullName, Number: pr.Number},
+		Target:  Target{Repo: pr.Repo, Number: pr.Number},
 		Action:  catchUpAction,
 		HeadRef: pr.HeadRef,
 		Labels:  pr.Labels,

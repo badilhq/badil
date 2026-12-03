@@ -36,14 +36,14 @@ func labelEvent(action, label string, labels ...string) forge.Event {
 // fetchedPR is acme/backend-1#42 as read from GitHub.
 func fetchedPR(open bool, labels ...string) *forge.PullRequest {
 	return &forge.PullRequest{
-		Open:         open,
-		HeadRef:      "feature/pricing",
-		HeadSHA:      fetchedSHA,
-		Author:       "octocat",
-		URL:          "https://github.com/acme/backend-1/pull/42",
-		Labels:       labels,
-		FullName:     "acme/backend-1",
-		HeadFullName: "acme/backend-1",
+		Open:     open,
+		HeadRef:  "feature/pricing",
+		HeadSHA:  fetchedSHA,
+		Author:   "octocat",
+		URL:      "https://github.com/acme/backend-1/pull/42",
+		Labels:   labels,
+		Repo:     "acme/backend-1",
+		HeadRepo: "acme/backend-1",
 	}
 }
 
@@ -126,10 +126,9 @@ func TestReconcile_ClosedFallsBackToPayloadTeardown(t *testing.T) {
 // fallback was logged.
 func assertPayloadTeardown(t *testing.T, fg *fakeGitops, capture *LogCapture) {
 	t.Helper()
-	if fg.teardownSlug != teardownSlug || fg.teardownOwner != "acme" ||
-		fg.teardownRepo != "backend-1" || fg.teardownNumber != 42 {
-		t.Errorf("teardown(%q, %q, %q, %d), want (%q, acme, backend-1, 42)",
-			fg.teardownSlug, fg.teardownOwner, fg.teardownRepo, fg.teardownNumber, teardownSlug)
+	if fg.teardownSlug != teardownSlug || fg.teardownRepo != "acme/backend-1" || fg.teardownNumber != 42 {
+		t.Errorf("teardown(%q, %q, %d), want (%q, acme/backend-1, 42)",
+			fg.teardownSlug, fg.teardownRepo, fg.teardownNumber, teardownSlug)
 	}
 	wantComment := "## 🧹 Preview: `feature-add-pricing`\n\n" +
 		"Preview deleted (PR closed): no other PR is pinned.\n\n" +
@@ -208,10 +207,9 @@ func TestReconcile_UnlabeledTearsDownWithReason(t *testing.T) {
 	s, _ := newTeardownServer(t, fg, app.Config{})
 	deliver(t, s, labelEvent("unlabeled", "preview", "bug"))
 
-	if fg.teardownSlug != "feature-pricing" || fg.teardownOwner != "acme" ||
-		fg.teardownRepo != "backend-1" || fg.teardownNumber != 42 {
-		t.Errorf("teardown(%q, %q, %q, %d), want (feature-pricing, acme, backend-1, 42)",
-			fg.teardownSlug, fg.teardownOwner, fg.teardownRepo, fg.teardownNumber)
+	if fg.teardownSlug != "feature-pricing" || fg.teardownRepo != "acme/backend-1" || fg.teardownNumber != 42 {
+		t.Errorf("teardown(%q, %q, %d), want (feature-pricing, acme/backend-1, 42)",
+			fg.teardownSlug, fg.teardownRepo, fg.teardownNumber)
 	}
 	wantComment := "## 🧹 Preview: `feature-pricing`\n\n" +
 		"Preview deleted (label `preview` removed): no other PR is pinned.\n\n" +
@@ -252,7 +250,7 @@ func TestReconcile_MissingFields(t *testing.T) {
 	fg := reconcileFake()
 	s, capture := newTeardownServer(t, fg, app.Config{})
 	e := labelEvent("labeled", "preview", "preview")
-	e.PullRequest.Owner, e.PullRequest.Repo, e.PullRequest.FullName = "", "", ""
+	e.PullRequest.Repo = ""
 	deliver(t, s, e)
 
 	if got := drain(fg.started); len(got) != 0 {

@@ -67,16 +67,14 @@ func TestParseEvent(t *testing.T) {
 			Name: "pull_request",
 			Kind: forge.KindPullRequest,
 			PullRequest: forge.PullRequestEvent{
-				Owner:    "acme",
-				Repo:     "backend-1",
-				FullName: "acme/backend-1",
-				Number:   42,
-				Action:   "labeled",
-				Label:    "preview",
-				Labels:   []string{"preview", "bug"},
-				HeadRef:  "feature/add-pricing",
-				HeadSHA:  "0000000000000000000000000000000000000001",
-				Author:   "octocat",
+				Repo:    "acme/backend-1",
+				Number:  42,
+				Action:  "labeled",
+				Label:   "preview",
+				Labels:  []string{"preview", "bug"},
+				HeadRef: "feature/add-pricing",
+				HeadSHA: "0000000000000000000000000000000000000001",
+				Author:  "octocat",
 			},
 		}
 		if !reflect.DeepEqual(event, want) {
@@ -97,7 +95,7 @@ func TestParseEvent(t *testing.T) {
 			Name: "push",
 			Kind: forge.KindPush,
 			Push: forge.PushEvent{
-				FullName:      "acme/backend-1",
+				Repo:          "acme/backend-1",
 				Ref:           "refs/heads/main",
 				DefaultBranch: "main",
 				After:         "0000000000000000000000000000000000000002",
@@ -119,7 +117,7 @@ func TestParseEvent(t *testing.T) {
 			issue: `"issue":{"number":42,"state":"open",` +
 				`"pull_request":{"url":"https://api.github.com/repos/acme/backend-1/pulls/42"}}`,
 			want: forge.CommentEvent{
-				Owner: "acme", Repo: "backend-1", FullName: "acme/backend-1", Number: 42,
+				Repo: "acme/backend-1", Number: 42,
 				Action: "created", Body: "/preview redeploy", Commenter: "octocat",
 				PullRequest: true, Open: true,
 			},
@@ -128,7 +126,7 @@ func TestParseEvent(t *testing.T) {
 			name:  "issue_comment on an issue",
 			issue: `"issue":{"number":7,"state":"closed"}`,
 			want: forge.CommentEvent{
-				Owner: "acme", Repo: "backend-1", FullName: "acme/backend-1", Number: 7,
+				Repo: "acme/backend-1", Number: 7,
 				Action: "created", Body: "/preview redeploy", Commenter: "octocat",
 			},
 		},

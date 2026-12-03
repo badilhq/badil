@@ -110,23 +110,21 @@ func pullRequestEvent(e *gh.PullRequestEvent) forge.PullRequestEvent {
 		labels = labelNames(pr.Labels)
 	}
 	return forge.PullRequestEvent{
-		Owner:    e.GetRepo().GetOwner().GetLogin(),
-		Repo:     e.GetRepo().GetName(),
-		FullName: e.GetRepo().GetFullName(),
-		Number:   e.GetNumber(),
-		Action:   e.GetAction(),
-		Label:    e.GetLabel().GetName(),
-		Labels:   labels,
-		HeadRef:  e.GetPullRequest().GetHead().GetRef(),
-		HeadSHA:  e.GetPullRequest().GetHead().GetSHA(),
-		Author:   e.GetPullRequest().GetUser().GetLogin(),
+		Repo:    e.GetRepo().GetFullName(),
+		Number:  e.GetNumber(),
+		Action:  e.GetAction(),
+		Label:   e.GetLabel().GetName(),
+		Labels:  labels,
+		HeadRef: e.GetPullRequest().GetHead().GetRef(),
+		HeadSHA: e.GetPullRequest().GetHead().GetSHA(),
+		Author:  e.GetPullRequest().GetUser().GetLogin(),
 	}
 }
 
 // pushEvent returns the payload of a push delivery.
 func pushEvent(e *gh.PushEvent) forge.PushEvent {
 	return forge.PushEvent{
-		FullName:      e.GetRepo().GetFullName(),
+		Repo:          e.GetRepo().GetFullName(),
 		Ref:           e.GetRef(),
 		DefaultBranch: e.GetRepo().GetDefaultBranch(),
 		After:         e.GetAfter(),
@@ -138,9 +136,7 @@ func pushEvent(e *gh.PushEvent) forge.PushEvent {
 func commentEvent(e *gh.IssueCommentEvent) forge.CommentEvent {
 	issue := e.GetIssue()
 	return forge.CommentEvent{
-		Owner:       e.GetRepo().GetOwner().GetLogin(),
-		Repo:        e.GetRepo().GetName(),
-		FullName:    e.GetRepo().GetFullName(),
+		Repo:        e.GetRepo().GetFullName(),
 		Number:      issue.GetNumber(),
 		Action:      e.GetAction(),
 		Body:        e.GetComment().GetBody(),

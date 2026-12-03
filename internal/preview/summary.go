@@ -7,22 +7,6 @@ import (
 	"time"
 )
 
-// deriveCommitURL returns the commit URL of sha in the repository of prURL:
-// <scheme>://<host>/<owner>/<repo>/commit/<sha>, scheme and host (with its
-// port) those of prURL, owner and repo as parse returns them. It returns ""
-// when parse rejects prURL.
-func deriveCommitURL(parse PRURLParser, prURL, sha string) string {
-	owner, repo, _, ok := parse(prURL)
-	if !ok {
-		return ""
-	}
-	u, err := url.Parse(prURL)
-	if err != nil {
-		return ""
-	}
-	return u.Scheme + "://" + u.Host + "/" + owner + "/" + repo + "/commit/" + sha
-}
-
 // pinnedImageNote is the paragraph BuildSummary adds when at least one
 // service is pinned: badil pins the PR head SHA before CI has pushed that
 // commit's image, so the pod cannot start until the image is in the registry.
@@ -36,21 +20,28 @@ const pinnedImageNote = "> ⏳ A pinned service starts once CI has pushed the im
 // dependency follows, with its chart name and version and the link to its
 // written host, if any. When excluded is not empty, a line after the lists
 // names the catalog services and dependencies left out of the preview
-// (Projection.Excluded). The commit link of a pinned service is derived from
-// its pr-url with parse (deriveCommitURL). When at least one service is pinned, a note follows
+// (Projection.Excluded). The commit link of a pinned service is commitLink of
+// the repository of its pr-url, parsed with parse, and is left out when parse
+// rejects the pr-url. When at least one service is pinned, a note follows
 // saying a pinned service starts once CI has pushed its image. When argocdURL
 // (the catalog's preview.argocdURL) is set, a line links to the Argo CD
 // application list filtered on the preview (ArgoCDAppsURL). The trailing line
 // links to the gitops commit that recorded the change.
 func BuildSummary(
-	parse PRURLParser, slug string, values Values, urls URLConfig, argocdURL string, excluded []string,
+	parse PRURLParser,
+	commitLink CommitURLFunc,
+	slug string,
+	values Values,
+	urls URLConfig,
+	argocdURL string,
+	excluded []string,
 	commitMessage, commitURL string,
 ) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## 🚀 Preview: `%s`\n\n", slug)
 	pinned := false
 	for _, svc := range values.Services {
-		line, svcPinned := serviceLine(parse, svc)
+		line, svcPinned := serviceLine(parse, commitLink, svc)
 		b.WriteString(line)
 		if svcPinned {
 			pinned = true
@@ -87,7 +78,7 @@ func BuildSummary(
 
 // serviceLine returns the line of svc in BuildSummary, without its link and
 // newline, and whether svc is pinned (its CommitSha is set).
-func serviceLine(parse PRURLParser, svc ServiceEntry) (string, bool) {
+func serviceLine(parse PRURLParser, commitLink CommitURLFunc, svc ServiceEntry) (string, bool) {
 	sha := svc.CommitSha
 	var prURL, prNumber string
 	if svc.Metadata != nil {
@@ -97,10 +88,9 @@ func serviceLine(parse PRURLParser, svc ServiceEntry) (string, bool) {
 		return fmt.Sprintf("- **%s** · 🔄 `%s`", svc.Name, svc.Branch), false
 	}
 	shaShort := shortSHA(sha, shortSHALen8)
-	cURL := deriveCommitURL(parse, prURL, sha)
 	commitPart := "📌 `" + shaShort + "`"
-	if cURL != "" {
-		commitPart = fmt.Sprintf("📌 [`%s`](%s)", shaShort, cURL)
+	if repo, _, ok := parse(prURL); ok {
+		commitPart = fmt.Sprintf("📌 [`%s`](%s)", shaShort, commitLink(repo, sha))
 	}
 	prPart := ""
 	if prURL != "" {
@@ -193,10 +183,10 @@ func BuildNamespaceInUseSummary(slug string) string {
 
 // BuildLabellerSummary renders the comment badil leaves on a PR it refused
 // to deploy to the preview slug because login, who added its label label,
-// has no write access to the repository fullName (owner/repo). An empty
-// login is a label whose adder was not found; label then names the target's
-// labels.
-func BuildLabellerSummary(slug, login, label, fullName string) string {
+// has no write access to the repository repo, its path on the forge. An
+// empty login is a label whose adder was not found; label then names the
+// target's labels.
+func BuildLabellerSummary(slug, login, label, repo string) string {
 	if login == "" {
 		return fmt.Sprintf("## ⚠️ Preview: `%s`\n\n"+
 			"badil could not find who added the `%s` label, so it does not deploy this PR. "+
@@ -206,5 +196,5 @@ func BuildLabellerSummary(slug, login, label, fullName string) string {
 	return fmt.Sprintf("## ⚠️ Preview: `%s`\n\n"+
 		"`%s` added the `%s` label but does not have write access to `%s`, so badil does not deploy this PR. "+
 		"Someone with write access must add the label again.",
-		slug, login, label, fullName)
+		slug, login, label, repo)
 }

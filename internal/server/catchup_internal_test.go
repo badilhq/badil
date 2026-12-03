@@ -12,7 +12,7 @@ import (
 // catchUpEvent is the event catch-up reconciles acme/backend-1#42 with.
 func catchUpEvent() lifecycle.Event {
 	return lifecycle.Event{
-		Target:  lifecycle.Target{Owner: "acme", Repo: "backend-1", FullName: "acme/backend-1", Number: 42},
+		Target:  lifecycle.Target{Repo: "acme/backend-1", Number: 42},
 		Action:  "synchronize",
 		HeadRef: "feature/add-pricing",
 		Labels:  []string{"preview"},

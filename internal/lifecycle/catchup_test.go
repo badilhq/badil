@@ -56,15 +56,15 @@ func (r *reconciles) take(outcome string) []int {
 func listed(number int, sha string, labels ...string) forge.PullRequest {
 	n := strconv.Itoa(number)
 	return forge.PullRequest{
-		Open:         true,
-		HeadRef:      "feature/" + n,
-		HeadSHA:      sha,
-		Author:       "octocat",
-		URL:          "https://github.com/acme/front/pull/" + n,
-		Labels:       labels,
-		FullName:     "acme/front",
-		HeadFullName: "acme/front",
-		Number:       number,
+		Open:     true,
+		HeadRef:  "feature/" + n,
+		HeadSHA:  sha,
+		Author:   "octocat",
+		URL:      "https://github.com/acme/front/pull/" + n,
+		Labels:   labels,
+		Repo:     "acme/front",
+		HeadRepo: "acme/front",
+		Number:   number,
 	}
 }
 
@@ -102,7 +102,7 @@ func TestCatchUp_DecisionOrder(t *testing.T) {
 	capture := captureLogs(t)
 	unlabeled := listed(1, "s1", "bug")
 	fork := listed(2, "s2", "preview")
-	fork.HeadFullName = "octocat/front"
+	fork.HeadRepo = "octocat/front"
 	pinned := listed(3, "s3", "preview")
 	stale := listed(4, "s4", "Preview")
 	conflict := listed(5, "s5", "preview:a", "preview:b")
@@ -137,7 +137,7 @@ func TestCatchUp_DecisionOrder(t *testing.T) {
 		t.Fatalf("reconciled = %v, want %v", got, want)
 	}
 	wantEv := lifecycle.Event{
-		Target:  lifecycle.Target{Owner: "acme", Repo: "front", FullName: "acme/front", Number: 4},
+		Target:  lifecycle.Target{Repo: "acme/front", Number: 4},
 		Action:  "synchronize",
 		HeadRef: stale.HeadRef,
 		Labels:  []string{"Preview"},
@@ -185,16 +185,16 @@ type timedList struct {
 	listStarts []time.Time
 }
 
-func (f *timedList) ListOpenPullRequests(ctx context.Context, owner, repo string) ([]forge.PullRequest, error) {
+func (f *timedList) ListOpenPullRequests(ctx context.Context, repo string) ([]forge.PullRequest, error) {
 	f.listStarts = append(f.listStarts, time.Now())
-	return f.reconcileFake.ListOpenPullRequests(ctx, owner, repo)
+	return f.reconcileFake.ListOpenPullRequests(ctx, repo)
 }
 
 func TestCatchUp_SkippedCallback(t *testing.T) {
 	captureLogs(t)
 	unlabeled := listed(1, "s1", "bug")
 	fork := listed(2, "s2", "preview")
-	fork.HeadFullName = "octocat/front"
+	fork.HeadRepo = "octocat/front"
 	f := &reconcileFake{openPRs: map[string][]forge.PullRequest{
 		"acme/front": {unlabeled, fork, listed(3, "s3", "preview")},
 	}}
@@ -220,7 +220,7 @@ func TestCatchUp_SkippedCallback(t *testing.T) {
 	lifecycle.NewCatchUp(api, r.reconcile).Run(context.Background())
 
 	target := func(n int) lifecycle.Target {
-		return lifecycle.Target{Owner: "acme", Repo: "front", FullName: "acme/front", Number: n}
+		return lifecycle.Target{Repo: "acme/front", Number: n}
 	}
 	want := []skip{
 		{target(1), lifecycle.ReconcileResult{Outcome: "skipped", Reason: "not labeled", HeadSHA: "s1"}},

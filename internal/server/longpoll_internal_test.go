@@ -116,7 +116,7 @@ func TestWait_OutcomeEndsTheWaitEarly(t *testing.T) {
 	s.waitTimeout = time.Minute
 	ch := startWait(context.Background(), s, "/v1/wait?repo=acme/front&pr=9")
 	assertBlocked(t, ch)
-	s.app.RecordOutcome(lifecycle.Target{Owner: "acme", Repo: "front", Number: 9},
+	s.app.RecordOutcome(lifecycle.Target{Repo: "acme/front", Number: 9},
 		lifecycle.ReconcileResult{Outcome: lifecycle.OutcomeSkipped, Reason: lifecycle.ServiceHeldReason})
 	if a := await(t, ch); a.resp.State != "refused" || a.resp.Reason != "service held by another pr" {
 		t.Errorf("answer = %+v, want refused service held by another pr", a.resp)

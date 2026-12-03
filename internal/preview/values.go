@@ -235,26 +235,26 @@ func withoutUpdatedAt(vals Values, serviceName string) Values {
 }
 
 // UnpinPR returns a copy of vals where every entry deployed by the PR
-// owner/repo#number (matched on its metadata pr-url, parsed with parse; owner
-// and repo compare case-insensitively) is reset to a bare branch-tracking entry. It also returns
+// repo#number (matched on its metadata pr-url, parsed with parse; repository
+// paths compare case-insensitively) is reset to a bare branch-tracking entry. It also returns
 // the names of the unpinned services in file order, and whether any entry is
 // still pinned to a commit. The root fields and every entry's other fields
 // (repoURL, branch, imageTag, chart, host) are kept as written: ApplyCatalog
 // then gives an unpinned entry its branch-tracking imageTag. vals is never
 // mutated.
 func UnpinPR(
-	vals Values, parse PRURLParser, owner, repo string, number int,
+	vals Values, parse PRURLParser, repo string, number int,
 ) (Values, []string, bool) {
-	return unpin(vals, func(entry ServiceEntry) bool { return belongsToPR(entry, parse, owner, repo, number) })
+	return unpin(vals, func(entry ServiceEntry) bool { return belongsToPR(entry, parse, repo, number) })
 }
 
 // UnpinPRServices is UnpinPR restricted to the entries whose name is in
 // services: the PR's entries for other services stay pinned.
 func UnpinPRServices(
-	vals Values, parse PRURLParser, owner, repo string, number int, services []string,
+	vals Values, parse PRURLParser, repo string, number int, services []string,
 ) (Values, []string, bool) {
 	return unpin(vals, func(entry ServiceEntry) bool {
-		return slices.Contains(services, entry.Name) && belongsToPR(entry, parse, owner, repo, number)
+		return slices.Contains(services, entry.Name) && belongsToPR(entry, parse, repo, number)
 	})
 }
 
@@ -318,10 +318,10 @@ func ApplyHosts(vals Values, slug string, urls URLConfig) Values {
 	return out
 }
 
-// belongsToPR reports whether entry was deployed by owner/repo#number, its
-// pr-url parsed with parse.
-func belongsToPR(entry ServiceEntry, parse PRURLParser, owner, repo string, number int) bool {
-	return entry.Metadata != nil && MatchesPR(parse, entry.Metadata.PRURL, owner, repo, number)
+// belongsToPR reports whether entry was deployed by repo#number, its pr-url
+// parsed with parse.
+func belongsToPR(entry ServiceEntry, parse PRURLParser, repo string, number int) bool {
+	return entry.Metadata != nil && MatchesPR(parse, entry.Metadata.PRURL, repo, number)
 }
 
 // LastDeploy returns the newest updated-at (RFC3339) across the pinned entries

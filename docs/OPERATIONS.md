@@ -52,7 +52,7 @@ The chart's Role lets badil get, list, create, update and delete ConfigMaps in i
 
 ### Expired PRs
 
-When the sweeper deletes a preview for `CLEANUP_TTL`, badil records each of its open PRs at its head SHA, so that [catch-up](EVENTS.md#catch-up) does not recreate the preview (see [Cleanup](CLEANUP.md#what-the-sweeper-catches)). The records live in the ConfigMap `badil-expired` of badil's namespace (`POD_NAMESPACE`), labelled `app.kubernetes.io/managed-by: badil`. Each `data` key is the first 32 hex characters of the SHA-256 of the PR's key (`<owner>/<repo>#<number>`, owner and repo lowercased); its value is `{"key", "pr", "sha", "at"}`: the PR's key, its URL, the head SHA it expired at and when.
+When the sweeper deletes a preview for `CLEANUP_TTL`, badil records each of its open PRs at its head SHA, so that [catch-up](EVENTS.md#catch-up) does not recreate the preview (see [Cleanup](CLEANUP.md#what-the-sweeper-catches)). The records live in the ConfigMap `badil-expired` of badil's namespace (`POD_NAMESPACE`), labelled `app.kubernetes.io/managed-by: badil`. Each `data` key is the first 32 hex characters of the SHA-256 of the PR's key (`<repo path>#<number>`, the repository path lowercased); its value is `{"key", "pr", "sha", "at"}`: the PR's key, its URL, the head SHA it expired at and when.
 
 - **Writers:** `badil serve`'s sweep, catch-up and deploys write it concurrently. Each write reads the ConfigMap again and changes only its own keys, retrying a conflicting write up to 3 times.
 - **Cleared:** a deploy of the PR, by a label event, a push, a `/preview redeploy` comment, catch-up or `/v1/deploy`, or a catch-up that lists the PR at another head SHA, removes its record.

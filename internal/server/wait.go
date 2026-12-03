@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,23 +34,28 @@ func waitResponse(r *app.WaitResult) *api.WaitResponse {
 	return out
 }
 
-// parsePRQuery validates the query of GET /v1/wait: repo as owner/repo
-// (exactly one "/", both parts non-empty), pr a positive integer and an
-// optional sha.
+// parsePRQuery validates the query of GET /v1/wait: repo a repository path
+// (repoPath), pr a positive integer and an optional sha.
 func parsePRQuery(q url.Values) (app.PRQuery, error) {
 	repo, pr := q.Get("repo"), q.Get("pr")
 	if repo == "" || pr == "" {
 		return app.PRQuery{}, errors.New("repo and pr are required")
 	}
-	owner, name, ok := strings.Cut(repo, "/")
-	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
-		return app.PRQuery{}, errors.New("repo must be owner/repo")
+	if !repoPath(repo) {
+		return app.PRQuery{}, errors.New("repo must be a repository path (owner/repo or group/.../repo)")
 	}
 	number, err := strconv.Atoi(pr)
 	if err != nil || number <= 0 {
 		return app.PRQuery{}, errors.New("pr must be a positive integer")
 	}
-	return app.PRQuery{Owner: owner, Repo: name, Number: number, SHA: q.Get("sha")}, nil
+	return app.PRQuery{Repo: repo, Number: number, SHA: q.Get("sha")}, nil
+}
+
+// repoPath reports whether repo is a repository path: two or more non-empty
+// segments separated by "/", so no leading or trailing "/".
+func repoPath(repo string) bool {
+	segments := strings.Split(repo, "/")
+	return len(segments) >= 2 && !slices.Contains(segments, "")
 }
 
 // handleWait answers GET /v1/wait: the state of a PR's preview, long-polled.

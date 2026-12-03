@@ -116,7 +116,8 @@ func SlugWaitPath(slug string) string {
 	return "/v1/previews/" + url.PathEscape(slug) + "/wait"
 }
 
-// PRWaitPath returns the wait route of the PR pr of repo (owner/repo), at
+// PRWaitPath returns the wait route of the PR pr of repo, its repository path
+// (e.g. owner/repo), at
 // sha when it is set (GET /v1/wait).
 func PRWaitPath(repo string, pr int, sha string) string {
 	q := url.Values{"repo": {repo}, "pr": {strconv.Itoa(pr)}}

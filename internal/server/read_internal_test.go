@@ -363,7 +363,7 @@ func TestWait_OutcomeStates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.res.Outcome+" "+tc.res.Reason+" "+tc.sha, func(t *testing.T) {
 			s, _, _ := newReadServer(t, readFake(readBadil, pinnedEntry("front", front7)), app.Config{})
-			s.app.RecordOutcome(lifecycle.Target{Owner: "Acme", Repo: "Front", Number: 7}, tc.res)
+			s.app.RecordOutcome(lifecycle.Target{Repo: "Acme/Front", Number: 7}, tc.res)
 			path := "/v1/wait?repo=acme/front&pr=7"
 			if tc.sha != "" {
 				path += "&sha=" + tc.sha
@@ -424,7 +424,7 @@ func TestWait_RepoNotInCatalog(t *testing.T) {
 	path := "/v1/wait?repo=acme/elsewhere&pr=3"
 	assertState(t, waitFor(t, s, path), "refused", "repo not in catalog")
 
-	s.app.RecordOutcome(lifecycle.Target{Owner: "acme", Repo: "elsewhere", Number: 3},
+	s.app.RecordOutcome(lifecycle.Target{Repo: "acme/elsewhere", Number: 3},
 		lifecycle.ReconcileResult{Outcome: lifecycle.OutcomeSkipped, Reason: lifecycle.NotLabeledReason})
 	assertState(t, waitFor(t, s, path), "refused", "repo not in catalog")
 }
@@ -432,13 +432,13 @@ func TestWait_RepoNotInCatalog(t *testing.T) {
 func TestWait_CatchUpRecordsTheFilteredPRs(t *testing.T) {
 	unlabeled := forge.PullRequest{
 		Open: true, HeadRef: "feature/a", HeadSHA: "aaaa111", URL: "https://github.com/acme/front/pull/1",
-		FullName: "acme/front", HeadFullName: "acme/front", Number: 1, Labels: []string{"bug"},
+		Repo: "acme/front", HeadRepo: "acme/front", Number: 1, Labels: []string{"bug"},
 	}
 	fork := unlabeled
 	fork.HeadSHA, fork.URL, fork.Number, fork.Labels = "bbbb222", "https://github.com/acme/front/pull/2", 2, []string{
 		"preview",
 	}
-	fork.HeadFullName = "octocat/front"
+	fork.HeadRepo = "octocat/front"
 	fg := readFake(readBadil, pinnedEntry("front", front7))
 	fg.openPRs = map[string][]forge.PullRequest{"acme/front": {unlabeled, fork}}
 	s, _, _ := newReadServer(t, fg, app.Config{})
@@ -464,9 +464,9 @@ func TestWait_CatchUpRecordsTheFilteredPRs(t *testing.T) {
 func TestWait_CatchUpSkipAndNewerOutcome(t *testing.T) {
 	unlabeled := forge.PullRequest{
 		Open: true, HeadRef: "feature/x", HeadSHA: statusSHA, URL: front7,
-		FullName: "acme/front", HeadFullName: "acme/front", Number: 7, Labels: []string{"bug"},
+		Repo: "acme/front", HeadRepo: "acme/front", Number: 7, Labels: []string{"bug"},
 	}
-	target := lifecycle.Target{Owner: "acme", Repo: "front", Number: 7}
+	target := lifecycle.Target{Repo: "acme/front", Number: 7}
 	deployed := lifecycle.ReconcileResult{Outcome: lifecycle.OutcomeDeployed, HeadSHA: statusSHA}
 	path := "/v1/wait?repo=acme/front&pr=7&sha=" + statusSHA
 	run := func(t *testing.T, fg *fakeGitops, s *Server) {
@@ -499,7 +499,7 @@ func TestWait_CatchUpSkipAndNewerOutcome(t *testing.T) {
 }
 
 func TestRecordCatchUpSkip_ListingTime(t *testing.T) {
-	target := lifecycle.Target{Owner: "acme", Repo: "front", Number: 7}
+	target := lifecycle.Target{Repo: "acme/front", Number: 7}
 	skip := lifecycle.ReconcileResult{
 		Outcome: lifecycle.OutcomeSkipped, Reason: lifecycle.NotLabeledReason, HeadSHA: statusSHA,
 	}
@@ -677,9 +677,19 @@ func TestReadAPI_ClientGoneDuringRead(t *testing.T) {
 func TestWait_InvalidQuery(t *testing.T) {
 	s, _, _ := newReadServer(t, readFake(readBadil, pinnedEntry("backend-1", backend42)), app.Config{})
 	for _, q := range []string{"pr=1", "repo=acme/front", "repo=acme/front&pr=0", "repo=acme/front&pr=abc",
-		"repo=acme&pr=1", "repo=acme/front/x&pr=1", "repo=/front&pr=1", "repo=acme/&pr=1", "repo=acme/front&pr=-3"} {
+		"repo=acme/front&pr=-3"} {
 		if e := decode[api.ErrorResponse](t, get(s, "/v1/wait?"+q), http.StatusBadRequest); e.Error == "" {
 			t.Errorf("GET /v1/wait?%s: no error message", q)
 		}
+	}
+	const repoErr = "repo must be a repository path (owner/repo or group/.../repo)"
+	for _, repo := range []string{"acme", "acme//x", "/front", "acme/", "/acme/front", "acme/front/", "acme/platform//x"} {
+		e := decode[api.ErrorResponse](t, get(s, "/v1/wait?pr=1&repo="+repo), http.StatusBadRequest)
+		if e.Error != repoErr {
+			t.Errorf("GET /v1/wait?repo=%s error = %q, want %q", repo, e.Error, repoErr)
+		}
+	}
+	for _, repo := range []string{"acme/elsewhere", "acme/platform/backend-1"} {
+		assertState(t, waitFor(t, s, "/v1/wait?pr=1&repo="+repo), "refused", "repo not in catalog")
 	}
 }

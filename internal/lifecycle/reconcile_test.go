@@ -109,7 +109,7 @@ func (f *reconcileFake) badilYAML() string {
 	return badil
 }
 
-func (f *reconcileFake) ListChangedFiles(context.Context, string, string, int) ([]forge.ChangedFile, error) {
+func (f *reconcileFake) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
 	f.calls = append(f.calls, "files")
 	if f.filesErr != nil {
 		return nil, f.filesErr
@@ -117,8 +117,8 @@ func (f *reconcileFake) ListChangedFiles(context.Context, string, string, int) (
 	return f.files, nil
 }
 
-func (f *reconcileFake) ListOpenPullRequests(_ context.Context, owner, repo string) ([]forge.PullRequest, error) {
-	key := owner + "/" + repo
+func (f *reconcileFake) ListOpenPullRequests(_ context.Context, repo string) ([]forge.PullRequest, error) {
+	key := repo
 	f.listed = append(f.listed, key)
 	if err := f.listErrs[key]; err != nil {
 		return nil, err
@@ -126,7 +126,7 @@ func (f *reconcileFake) ListOpenPullRequests(_ context.Context, owner, repo stri
 	return f.openPRs[key], nil
 }
 
-func (f *reconcileFake) GetPullRequest(context.Context, string, string, int) (*forge.PullRequest, error) {
+func (f *reconcileFake) GetPullRequest(context.Context, string, int) (*forge.PullRequest, error) {
 	f.prReads++
 	if f.prErr != nil {
 		return nil, f.prErr
@@ -141,7 +141,7 @@ type labelEvent struct {
 
 func (f *reconcileFake) LabelledBy(
 	_ context.Context,
-	_, _ string,
+	_ string,
 	_ int,
 	labels []string,
 ) (string, string, bool, error) {
@@ -163,7 +163,7 @@ func (f *reconcileFake) LabelledBy(
 	return "", "", false, nil
 }
 
-func (f *reconcileFake) CanWrite(_ context.Context, _, _, login string) (bool, error) {
+func (f *reconcileFake) CanWrite(_ context.Context, _, login string) (bool, error) {
 	f.checked = append(f.checked, login)
 	if f.permErr != nil {
 		return false, f.permErr
@@ -171,7 +171,7 @@ func (f *reconcileFake) CanWrite(_ context.Context, _, _, login string) (bool, e
 	return !f.noWrite[login], nil
 }
 
-func (f *reconcileFake) UpsertComment(_ context.Context, _, _ string, _ int, body string) error {
+func (f *reconcileFake) UpsertComment(_ context.Context, _ string, _ int, body string) error {
 	f.calls = append(f.calls, "upsert")
 	f.upserts = append(f.upserts, body)
 	return f.upsertErr
@@ -215,7 +215,7 @@ func (f *reconcileFake) teardownAPI(t *testing.T) lifecycle.TeardownAPI {
 // labels.
 func event(action, repo, label string, labels ...string) lifecycle.Event {
 	return lifecycle.Event{
-		Target: lifecycle.Target{Owner: "acme", Repo: repo, FullName: "acme/" + repo, Number: 42},
+		Target: lifecycle.Target{Repo: "acme/" + repo, Number: 42},
 		Action: action,
 		Label:  label,
 		Labels: labels,
@@ -225,14 +225,14 @@ func event(action, repo, label string, labels ...string) lifecycle.Event {
 // fetchedPR is the PR acme/<repo>#42 as read from GitHub.
 func fetchedPR(repo string, open bool, labels ...string) *forge.PullRequest {
 	return &forge.PullRequest{
-		Open:         open,
-		HeadRef:      "feature/pricing",
-		HeadSHA:      fetchedSHA,
-		Author:       "octocat",
-		URL:          "https://github.com/acme/" + repo + "/pull/42",
-		Labels:       labels,
-		FullName:     "acme/" + repo,
-		HeadFullName: "acme/" + repo,
+		Open:     open,
+		HeadRef:  "feature/pricing",
+		HeadSHA:  fetchedSHA,
+		Author:   "octocat",
+		URL:      "https://github.com/acme/" + repo + "/pull/42",
+		Labels:   labels,
+		Repo:     "acme/" + repo,
+		HeadRepo: "acme/" + repo,
 	}
 }
 
@@ -363,7 +363,7 @@ func TestReconcile_ClosedTearsDownOutsideCatalogAndForks(t *testing.T) {
 			capture := captureLogs(t)
 			f := &reconcileFake{pr: fetchedPR(tc.repo, false)}
 			if tc.fork {
-				f.pr.HeadFullName = "octocat/" + tc.repo
+				f.pr.HeadRepo = "octocat/" + tc.repo
 			}
 			lifecycle.ReconcilePR(context.Background(), f.api(t), event("closed", tc.repo, ""))
 
@@ -428,7 +428,7 @@ func TestReconcile_PayloadGuards(t *testing.T) {
 			f.assertNothingPushed(t)
 			logs := capture.find(slog.LevelInfo, "preview reconcile skipped")
 			if len(logs) != 1 || logs[0]["reason"].String() != tc.reason ||
-				logs[0]["repo"].String() != tc.ev.FullName || logs[0]["pr_number"].Int64() != 42 ||
+				logs[0]["repo"].String() != tc.ev.Repo || logs[0]["pr_number"].Int64() != 42 ||
 				logs[0]["action"].String() != tc.ev.Action {
 				t.Errorf("skip logs = %v, want reason %q", logs, tc.reason)
 			}
@@ -449,7 +449,7 @@ func TestReconcile_LabelMatchIsCaseInsensitive(t *testing.T) {
 func TestReconcile_ForkPRSkipped(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("front", true, "preview")}
-	f.pr.HeadFullName = "octocat/front"
+	f.pr.HeadRepo = "octocat/front"
 	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview", "preview"))
 
 	f.assertNothingPushed(t)

@@ -45,12 +45,10 @@ func prEvent(action string) forge.Event {
 		Name: "pull_request",
 		Kind: forge.KindPullRequest,
 		PullRequest: forge.PullRequestEvent{
-			Owner:    "acme",
-			Repo:     "backend-1",
-			FullName: "acme/backend-1",
-			Number:   42,
-			Action:   action,
-			HeadRef:  "feature/add-pricing",
+			Repo:    "acme/backend-1",
+			Number:  42,
+			Action:  action,
+			HeadRef: "feature/add-pricing",
 		},
 	}
 }
@@ -111,10 +109,9 @@ func TestTeardown_ClosedStartsTeardown(t *testing.T) {
 	if err := s.app.WaitBackground(context.Background()); err != nil {
 		t.Fatalf("WaitBackground: %v", err)
 	}
-	if fg.teardownSlug != teardownSlug || fg.teardownOwner != "acme" ||
-		fg.teardownRepo != "backend-1" || fg.teardownNumber != 42 {
-		t.Errorf("teardown(%q, %q, %q, %d), want (%q, acme, backend-1, 42)",
-			fg.teardownSlug, fg.teardownOwner, fg.teardownRepo, fg.teardownNumber, teardownSlug)
+	if fg.teardownSlug != teardownSlug || fg.teardownRepo != "acme/backend-1" || fg.teardownNumber != 42 {
+		t.Errorf("teardown(%q, %q, %d), want (%q, acme/backend-1, 42)",
+			fg.teardownSlug, fg.teardownRepo, fg.teardownNumber, teardownSlug)
 	}
 }
 
@@ -180,8 +177,8 @@ func TestTeardown_UpdateComments(t *testing.T) {
 		t.Fatalf("upserts = %+v, want one on the closed PR", fg.upserts)
 	}
 	up := fg.upserts[0]
-	if up.owner != "acme" || up.repo != "backend-1" || up.number != 42 {
-		t.Errorf("upsert target = %s/%s#%d, want acme/backend-1#42", up.owner, up.repo, up.number)
+	if up.repo != "acme/backend-1" || up.number != 42 {
+		t.Errorf("upsert target = %s#%d, want acme/backend-1#42", up.repo, up.number)
 	}
 	wantComment := "## 🧹 Preview: `feature-add-pricing`\n\n" +
 		"Removed `backend-1` from this preview (PR closed).\n\n" +

@@ -39,23 +39,25 @@ func (f *commandFake) FetchServiceCatalog(context.Context) (*catalog.Catalog, er
 	return catalog.Parse([]byte("services:\n  front: {repo: https://github.com/acme/front.git}\n"))
 }
 
-func (f *commandFake) CanWrite(_ context.Context, owner, repo, login string) (bool, error) {
+func (f *commandFake) CanWrite(_ context.Context, repo, login string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.writeArgs = append(f.writeArgs, owner+"/"+repo+" "+login)
+	f.writeArgs = append(f.writeArgs, repo+" "+login)
 	return f.canWrite, f.writeErr
 }
 
-func (f *commandFake) GetPullRequest(_ context.Context, owner, repo string, number int) (*forge.PullRequest, error) {
+func (f *commandFake) GetPullRequest(_ context.Context, repo string, number int) (*forge.PullRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.prReads = append(f.prReads, owner+"/"+repo+"#"+strconv.Itoa(number))
+	f.prReads = append(f.prReads, repo+"#"+strconv.Itoa(number))
 	return nil, forge.ErrNotFound
 }
 
-func (f *commandFake) ParseRepoURL(u string) (string, string, bool) { return f.URLs.ParseRepoURL(u) }
+func (f *commandFake) ParseRepoURL(u string) (string, bool) { return f.URLs.ParseRepoURL(u) }
 
-func (f *commandFake) ParsePRURL(u string) (string, string, int, bool) { return f.URLs.ParsePRURL(u) }
+func (f *commandFake) ParsePRURL(u string) (string, int, bool) { return f.URLs.ParsePRURL(u) }
+
+func (f *commandFake) CommitURL(repo, sha string) string { return f.URLs.CommitURL(repo, sha) }
 
 func (f *commandFake) calls() ([]string, []string) {
 	f.mu.Lock()
@@ -67,7 +69,7 @@ func (f *commandFake) calls() ([]string, []string) {
 // acme/front#7.
 func redeployComment() forge.CommentEvent {
 	return forge.CommentEvent{
-		Owner: "acme", Repo: "front", FullName: "acme/front", Number: 7,
+		Repo: "acme/front", Number: 7,
 		Action: "created", Body: "/preview redeploy", Commenter: "octocat",
 		PullRequest: true, Open: true,
 	}
@@ -190,7 +192,7 @@ func TestOnComment_QueuesForcedReconcile(t *testing.T) {
 	if _, reads := f.calls(); !reflect.DeepEqual(reads, []string{"acme/front#7"}) {
 		t.Errorf("PR reads = %v, want the queued reconcile's read of acme/front#7", reads)
 	}
-	target := lifecycle.Target{Owner: "acme", Repo: "front", FullName: "acme/front", Number: 7}
+	target := lifecycle.Target{Repo: "acme/front", Number: 7}
 	if out, ok := a.LatestOutcome(target); !ok || out.Outcome != lifecycle.OutcomeFailed {
 		t.Errorf("latest outcome = %+v, %v, want the queued reconcile's failed outcome", out, ok)
 	}
@@ -199,7 +201,7 @@ func TestOnComment_QueuesForcedReconcile(t *testing.T) {
 func TestRedeployEvent_Forced(t *testing.T) {
 	got := redeployEvent(redeployComment())
 	want := lifecycle.Event{
-		Target: lifecycle.Target{Owner: "acme", Repo: "front", FullName: "acme/front", Number: 7},
+		Target: lifecycle.Target{Repo: "acme/front", Number: 7},
 		Action: "redeploy",
 		Force:  true,
 	}

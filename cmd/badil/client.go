@@ -217,7 +217,7 @@ or the timeout passed while the last request failed.`,
 		},
 	}
 	addClientFlags(cmd, &f.clientFlags)
-	cmd.Flags().StringVar(&f.repo, "repo", "", "the PR's repository, owner/repo")
+	cmd.Flags().StringVar(&f.repo, "repo", "", "the PR's repository path, e.g. acme/backend-1")
 	cmd.Flags().IntVar(&f.pr, "pr", 0, "the PR's number")
 	cmd.Flags().StringVar(&f.sha, "sha", "", "the commit to wait for, full or a prefix (default: the PR's current pin)")
 	cmd.Flags().StringVar(&f.slug, "slug", "", "the preview to wait for, instead of a PR")

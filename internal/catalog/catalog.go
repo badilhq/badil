@@ -55,41 +55,35 @@ func (c *Catalog) Kept(slug string) bool {
 // DefaultLabel is the preview label when preview.label is absent.
 const DefaultLabel = "preview"
 
-// RepoURLParser returns the owner and repo of a git URL of a repository on
+// RepoURLParser returns the repository path of a git URL of a repository on
 // the forge, ok false for any other URL: forge.Forge.ParseRepoURL.
-type RepoURLParser func(string) (owner, repo string, ok bool)
+type RepoURLParser func(string) (repo string, ok bool)
 
 // ServicesForRepo returns, in catalog order, the services whose git URL parse
-// accepts with owner and repo, compared case-insensitively. URLs parse
+// accepts with the path repo, compared case-insensitively. URLs parse
 // rejects (another host, SSH) never match.
-func (c *Catalog) ServicesForRepo(parse RepoURLParser, owner, repo string) []string {
+func (c *Catalog) ServicesForRepo(parse RepoURLParser, repo string) []string {
 	var out []string
 	for _, name := range c.Services {
-		o, r, ok := parse(c.Catalog.Repos[name])
-		if ok && strings.EqualFold(o, owner) && strings.EqualFold(r, repo) {
+		r, ok := parse(c.Catalog.Repos[name])
+		if ok && strings.EqualFold(r, repo) {
 			out = append(out, name)
 		}
 	}
 	return out
 }
 
-// Repo is a repository of the forge, owner/repo.
-type Repo struct {
-	Owner string
-	Repo  string
-}
-
-// Repos returns, in catalog order and once each, the repositories of the
-// services whose git URL parse accepts: owner and repo as parse returns them.
-func (c *Catalog) Repos(parse RepoURLParser) []Repo {
-	var out []Repo
+// Repos returns, in catalog order, the repository paths of the services whose
+// git URL parse accepts, as parse returns them. Paths equal ignoring case are
+// returned once, with the first spelling.
+func (c *Catalog) Repos(parse RepoURLParser) []string {
+	var out []string
 	for _, name := range c.Services {
-		owner, repo, ok := parse(c.Catalog.Repos[name])
-		r := Repo{Owner: owner, Repo: repo}
-		if !ok || slices.Contains(out, r) {
+		repo, ok := parse(c.Catalog.Repos[name])
+		if !ok || slices.ContainsFunc(out, func(r string) bool { return strings.EqualFold(r, repo) }) {
 			continue
 		}
-		out = append(out, r)
+		out = append(out, repo)
 	}
 	return out
 }

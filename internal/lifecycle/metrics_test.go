@@ -63,7 +63,7 @@ func assertMetrics(t *testing.T, m *metrics.Metrics, want map[string]float64, na
 func TestReconcileMetrics_Outcomes(t *testing.T) {
 	held := values(pin("front", "https://github.com/acme/front/pull/7", recent))
 	fork := fetchedPR("front", true, "preview")
-	fork.HeadFullName = "octocat/front"
+	fork.HeadRepo = "octocat/front"
 	branchPreview := map[string]*preview.Values{"feature-pricing": onlyFront42()}
 	cases := []struct {
 		name string

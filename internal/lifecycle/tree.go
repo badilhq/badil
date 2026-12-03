@@ -66,7 +66,7 @@ func deployPreview(
 }
 
 // teardownPreview unpins every service of previews/<slug>/values.yaml of
-// tree deployed by the PR owner/repo#prNumber, its pr-url parsed with
+// tree deployed by the PR repo#prNumber, its pr-url parsed with
 // parsePR. The file is deleted when no pin remains, recorded as "delete",
 // unless the tree's badil.yaml lists the slug in preview.keep: it is then put
 // as when pins remain. When pins remain, or the slug is kept, it is put,
@@ -78,24 +78,24 @@ func deployPreview(
 // or a PR that pinned nothing is a no-op: an empty TeardownResult and a nil
 // error.
 func teardownPreview(
-	tree Tree, parsePR preview.PRURLParser, slug, owner, repo string, prNumber int,
+	tree Tree, parsePR preview.PRURLParser, slug, repo string, prNumber int,
 ) (*TeardownResult, error) {
 	return unpinPreview(tree, "teardown", slug, func(vals preview.Values) (preview.Values, []string, bool) {
-		return preview.UnpinPR(vals, parsePR, owner, repo, prNumber)
+		return preview.UnpinPR(vals, parsePR, repo, prNumber)
 	}, false)
 }
 
 // unpinPreviewServices unpins, in previews/<slug>/values.yaml of tree, the
-// entries deployed by the PR owner/repo#prNumber whose service is in services
+// entries deployed by the PR repo#prNumber whose service is in services
 // (preview.UnpinPRServices), their pr-url parsed with parsePR; the PR's
 // other entries stay pinned. It is teardownPreview except that the file is
 // never deleted: it is put, projected on badil.yaml, even when no pin
 // remains, so Deleted is always false.
 func unpinPreviewServices(
-	tree Tree, parsePR preview.PRURLParser, slug, owner, repo string, prNumber int, services []string,
+	tree Tree, parsePR preview.PRURLParser, slug, repo string, prNumber int, services []string,
 ) (*TeardownResult, error) {
 	return unpinPreview(tree, "unpin", slug, func(vals preview.Values) (preview.Values, []string, bool) {
-		return preview.UnpinPRServices(vals, parsePR, owner, repo, prNumber, services)
+		return preview.UnpinPRServices(vals, parsePR, repo, prNumber, services)
 	}, true)
 }
 

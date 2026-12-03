@@ -92,7 +92,7 @@ func (f *loopFake) GetPreview(context.Context, string) (*preview.Values, string,
 	return nil, "", lifecycle.ErrNotFound
 }
 
-func (f *loopFake) GetPullRequest(context.Context, string, string, int) (*forge.PullRequest, error) {
+func (f *loopFake) GetPullRequest(context.Context, string, int) (*forge.PullRequest, error) {
 	return nil, errUnexpected
 }
 
@@ -100,15 +100,15 @@ func (f *loopFake) Apply(context.Context, lifecycle.Op) (lifecycle.Result, error
 	return lifecycle.Result{NoOp: true}, nil
 }
 
-func (*loopFake) LabelledBy(context.Context, string, string, int, []string) (string, string, bool, error) {
+func (*loopFake) LabelledBy(context.Context, string, int, []string) (string, string, bool, error) {
 	return "", "", false, errUnexpected
 }
 
-func (*loopFake) CanWrite(context.Context, string, string, string) (bool, error) {
+func (*loopFake) CanWrite(context.Context, string, string) (bool, error) {
 	return false, errUnexpected
 }
 
-func (f *loopFake) UpsertComment(context.Context, string, string, int, string) error {
+func (f *loopFake) UpsertComment(context.Context, string, int, string) error {
 	return errUnexpected
 }
 
@@ -116,11 +116,11 @@ func (f *loopFake) FanOutPRComments(context.Context, preview.Values, string) err
 	return errUnexpected
 }
 
-func (f *loopFake) ListChangedFiles(context.Context, string, string, int) ([]forge.ChangedFile, error) {
+func (f *loopFake) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
 	return nil, errUnexpected
 }
 
-func (f *loopFake) ListOpenPullRequests(context.Context, string, string) ([]forge.PullRequest, error) {
+func (f *loopFake) ListOpenPullRequests(context.Context, string) ([]forge.PullRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.listings++

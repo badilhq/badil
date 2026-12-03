@@ -118,7 +118,7 @@ Keys and values are strings, and an empty value is allowed. A null, a number or 
 
 Both accept any YAML string: `branch: yes` is the branch `yes`, since `badil.yaml` never reaches Helm. They reject a number, a boolean, a null, a mapping or a sequence.
 
-A PR's repo maps to the services whose `repo` is `<GITHUB_URL>/<owner>/<repo>`, `https://github.com/<owner>/<repo>` by default (see [`GITHUB_URL`](#server-environment-variables)). The match is case-insensitive, with or without a trailing `/` or `.git`. URLs on another host and other URL forms (SSH) never match, so the label flow never deploys those services.
+A PR's repository path (`owner/repo` on GitHub) maps to the services whose `repo` is `<GITHUB_URL>/<owner>/<repo>`, `https://github.com/<owner>/<repo>` by default (see [`GITHUB_URL`](#server-environment-variables)). The match is case-insensitive, with or without a trailing `/` or `.git`. URLs on another host and other URL forms (SSH) never match, so the label flow never deploys those services.
 
 ### `services.<name>.chart`
 

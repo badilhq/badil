@@ -18,7 +18,6 @@ const (
 // DeployInputs collects the per-deploy values needed to build or update a
 // preview environment's values.yaml.
 type DeployInputs struct {
-	GitopsRepo     string // "owner/repo"
 	ServiceName    string
 	HeadRef        string
 	CommitSha      string

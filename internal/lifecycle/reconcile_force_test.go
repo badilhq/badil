@@ -18,7 +18,7 @@ const oldUpdatedAt = "2020-01-01T00:00:00Z"
 // redeploy command queues.
 func redeployEvent(repo string) lifecycle.Event {
 	return lifecycle.Event{
-		Target: lifecycle.Target{Owner: "acme", Repo: repo, FullName: "acme/" + repo, Number: 42},
+		Target: lifecycle.Target{Repo: "acme/" + repo, Number: 42},
 		Action: "redeploy",
 		Force:  true,
 	}
