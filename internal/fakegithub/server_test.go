@@ -366,3 +366,30 @@ func TestPermission(t *testing.T) {
 		t.Errorf("after reset = %q, want write", p)
 	}
 }
+
+// TestPermissionUnknown checks that a login set to unknown has no
+// permission read (404), until a reset, and the permission call's 400 text.
+func TestPermissionUnknown(t *testing.T) {
+	srv := newMock(t, fakegithub.Config{})
+	tok := "token " + issueToken(t, srv)
+	const roleText = `{"message":"permission must be admin, maintain, write, triage, read, none or unknown"}`
+	if status, body := do(t, srv, http.MethodPut, "/_mock/repos/acme/web/collaborators/carol/permission", "",
+		`{"permission":"owner"}`); status != http.StatusBadRequest || strings.TrimSpace(body) != roleText {
+		t.Errorf("unknown role: status %d, body %s; want 400 %s", status, body, roleText)
+	}
+
+	if status, body := do(t, srv, http.MethodPut, "/_mock/repos/acme/web/collaborators/Carol/permission", "",
+		`{"permission":"unknown"}`); status != http.StatusOK {
+		t.Fatalf("set unknown: status %d, body %s", status, body)
+	}
+	const read = "/api/v3/repos/acme/web/collaborators/carol/permission"
+	status, body := do(t, srv, http.MethodGet, read, tok, "")
+	if status != http.StatusNotFound || strings.TrimSpace(body) != `{"message":"Not Found"}` {
+		t.Errorf("unknown login read: status %d, body %s; want 404 Not Found", status, body)
+	}
+
+	do(t, srv, http.MethodPost, "/_mock/reset", "", "")
+	if status, body = do(t, srv, http.MethodGet, read, tok, ""); status != http.StatusOK {
+		t.Errorf("read after reset: status %d, body %s; want 200", status, body)
+	}
+}

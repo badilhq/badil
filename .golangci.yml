@@ -138,6 +138,14 @@ linters:
             - "github.com/badilhq/badil/internal/app$"
             - "github.com/badilhq/badil/internal/forge$"
             - "github.com/badilhq/badil/internal/lifecycle$"
+        forge conformance suite:
+          list-mode: strict
+          files:
+            - "**/internal/forge/forgetest/*.go"
+            - "!$test"
+          allow:
+            - "$gostd"
+            - "github.com/badilhq/badil/internal/forge$"
         baseurl:
           list-mode: strict
           files:
