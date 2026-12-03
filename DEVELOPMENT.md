@@ -171,7 +171,7 @@ The other control calls:
 | `POST /_mock/repos/{o}/{r}/pulls/{n}/reopen` | | `reopened` |
 | `POST /_mock/repos/{o}/{r}/pulls/{n}/comments` | `{"user", "body"}`; the comment is not stored | `issue_comment` `created` |
 | `POST /_mock/repos/{o}/{r}/push` | `{"after", "ref"?, "deleted"?}` | `push` |
-| `PUT /_mock/repos/{o}/{r}/collaborators/{login}/permission` | `{"permission"}`: `admin`, `maintain`, `write`, `triage`, `read` or `none`. It sets the role the permission read answers for `login`, `write` by default; only `write`, `maintain` and `admin` have `push`, which badil's [labeller check](docs/EVENTS.md#labeller-check) requires | none |
+| `PUT /_mock/repos/{o}/{r}/collaborators/{login}/permission` | `{"permission"}`: `admin`, `maintain`, `write`, `triage`, `read`, `none` or `unknown`. It sets the role the permission read answers for `login`, `write` by default; only `write`, `maintain` and `admin` have `push`, which badil's [labeller check](docs/EVENTS.md#labeller-check) requires. For `unknown`, a login GitHub does not know, the permission read answers 404 `Not Found` | none |
 | `GET /_mock/repos/{o}/{r}/pulls/{n}/comments` | | none: the comments badil posted |
 | `GET /_mock/stats` | | none: the API calls per route |
 | `POST /_mock/reset` | | none: clears the repos, PRs, comments, `labeled` events, permissions and counters |
@@ -182,6 +182,16 @@ To stop, press Ctrl-C in terminals 1 and 2, then remove Gitea and the settings:
 docker rm -f badil-gitea
 rm /tmp/badil-mock.env
 ```
+
+## Forge conformance suite
+
+`internal/forge/forgetest` checks that a forge adapter behaves as badil expects: pull request reads, changed files, open pull requests, the labeller, write permission, badil's comment, URL rules, every webhook translation, a bad signature, and the provider's name, commit identity and git username. Run it for GitHub, on the mock GitHub:
+
+```bash
+go test ./internal/forge/github -run TestConformance -v
+```
+
+Every subtest passes and none is skipped. For another adapter, a test of its package implements `forgetest.Harness` (the provider under test, its repository and the actions that arrange state on the forge, each returning the webhook delivery the forge sent) and calls `forgetest.Run`. An action the forge cannot express returns `forgetest.ErrNotSupported`, which skips only the subtest that needs it.
 
 ## Appendix A — common failures
 
