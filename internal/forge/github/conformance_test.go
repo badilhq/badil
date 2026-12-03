@@ -203,6 +203,9 @@ func (*githubHarness) Repo() string { return mockOwner + "/" + mockRepo }
 
 func (*githubHarness) RepoURL() string { return mockWebURL + "/" + mockOwner + "/" + mockRepo }
 
+// DefaultBranch returns main, the default branch of every mock repository.
+func (*githubHarness) DefaultBranch() string { return "main" }
+
 // openFile is a file of the open call.
 type openFile struct {
 	Filename         string `json:"filename"`

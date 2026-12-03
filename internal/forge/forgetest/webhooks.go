@@ -30,7 +30,7 @@ func testWebhooks(t *testing.T, h Harness) {
 		})
 	}
 	t.Run("comment", func(t *testing.T) { webhookComment(t, h) })
-	t.Run("push", func(t *testing.T) { webhookPush(t, h, "refs/heads/main", false) })
+	t.Run("push", func(t *testing.T) { webhookPush(t, h, "refs/heads/"+h.DefaultBranch(), false) })
 	t.Run("push deleting a ref", func(t *testing.T) { webhookPush(t, h, "refs/heads/conformance-gone", true) })
 }
 
@@ -142,7 +142,9 @@ func webhookPush(t *testing.T, h Harness, ref string, deleted bool) {
 		t.Fatalf("event name, kind = %q, %v; want %q, %v", ev.Name, ev.Kind, forge.EventPush, forge.KindPush)
 	}
 	got := ev.Push
-	if !sameRepo(got.Repo, h.Repo()) || got.Ref != ref || got.After != p.SHA || got.Deleted != deleted {
-		t.Errorf("push = %+v, want %q %s after %q, deleted %v", got, h.Repo(), ref, p.SHA, deleted)
+	if !sameRepo(got.Repo, h.Repo()) || got.Ref != ref || got.DefaultBranch != h.DefaultBranch() ||
+		got.After != p.SHA || got.Deleted != deleted {
+		t.Errorf("push = %+v, want %q %s (default branch %q) after %q, deleted %v",
+			got, h.Repo(), ref, h.DefaultBranch(), p.SHA, deleted)
 	}
 }

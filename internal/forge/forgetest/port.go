@@ -96,12 +96,13 @@ func testChangedFiles(t *testing.T, h Harness) {
 }
 
 // testOpenPullRequests checks that ListOpenPullRequests lists the open pull
-// requests, with the fields the core reads, and not a closed one.
+// requests, a labelled one and a fork one with every field checkPullRequest
+// checks, and not a closed one.
 func testOpenPullRequests(t *testing.T, h Harness) {
 	prs := map[string]NewPullRequest{
-		"a": {HeadRef: "conformance/list-a", Author: author},
+		"a": {HeadRef: "conformance/list-a", Author: author, Labels: []string{labelBug, labelPreview}},
 		"b": {HeadRef: "conformance/list-b", Author: author},
-		"c": {HeadRef: "conformance/list-c", Author: author},
+		"c": {HeadRef: "conformance/list-c", Author: "forker", Fork: true},
 	}
 	opened := map[string]Opened{}
 	for _, k := range []string{"a", "b", "c"} {
@@ -130,9 +131,7 @@ func testOpenPullRequests(t *testing.T, h Harness) {
 			t.Errorf("open pull request %d not listed", o.Number)
 			continue
 		}
-		if pr.HeadRef != prs[k].HeadRef || pr.HeadSHA != o.HeadSHA || !sameRepo(pr.Repo, h.Repo()) {
-			t.Errorf("listed %d = %+v, want head %q at %q in %q", o.Number, pr, prs[k].HeadRef, o.HeadSHA, h.Repo())
-		}
+		checkPullRequest(t, h, &pr, prs[k], o)
 	}
 }
 

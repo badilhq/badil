@@ -73,6 +73,8 @@ type Harness interface {
 	Repo() string
 	// RepoURL returns the git URL of Repo as a catalog writes it.
 	RepoURL() string
+	// DefaultBranch returns the name of Repo's default branch, e.g. main.
+	DefaultBranch() string
 	// OpenPullRequest opens pr on Repo.
 	OpenPullRequest(ctx context.Context, pr NewPullRequest) (Opened, error)
 	// PushPullRequest pushes a new head commit to pull request number.
