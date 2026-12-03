@@ -138,12 +138,14 @@ func TestCatchUp_DecisionOrder(t *testing.T) {
 	}
 	wantEv := lifecycle.Event{
 		Target:  lifecycle.Target{Repo: "acme/front", Number: 4},
-		Action:  "synchronize",
+		Action:  forge.ActionUpdated,
+		NewHead: true,
 		HeadRef: stale.HeadRef,
 		Labels:  []string{"Preview"},
 	}
-	if ev := jobs[0].ev; ev.Target != wantEv.Target || ev.Action != wantEv.Action || ev.HeadRef != wantEv.HeadRef ||
-		!slices.Equal(ev.Labels, wantEv.Labels) || ev.Label != "" {
+	if ev := jobs[0].ev; ev.Target != wantEv.Target || ev.Action != wantEv.Action || !ev.NewHead ||
+		ev.HeadRef != wantEv.HeadRef || !slices.Equal(ev.Labels, wantEv.Labels) ||
+		ev.LabelsAdded != nil || ev.LabelsRemoved != nil {
 		t.Errorf("event = %+v, want %+v", ev, wantEv)
 	}
 	assertCatchUpLogged(t, capture, map[string]int64{

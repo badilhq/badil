@@ -57,7 +57,28 @@ func TestWebhookMetrics(t *testing.T) {
 		{
 			name: "signed ping",
 			req:  signedRequest("ping", []byte(`{"zen":"x"}`)),
-			want: `badil_webhook_deliveries_total{event="ping",status="200"}`,
+			want: `badil_webhook_deliveries_total{event="other",status="200"}`,
+		},
+		{
+			name: "signed installation",
+			req:  signedRequest("installation", []byte(`{"action":"created","installation":{"id":123}}`)),
+			want: `badil_webhook_deliveries_total{event="other",status="200"}`,
+		},
+		{
+			name: "signed installation_repositories",
+			req:  signedRequest("installation_repositories", []byte(`{"action":"added","installation":{"id":123}}`)),
+			want: `badil_webhook_deliveries_total{event="other",status="200"}`,
+		},
+		{
+			name: "signed push",
+			req:  signedRequest("push", []byte(`{"ref":"refs/heads/x","installation":{"id":123}}`)),
+			want: `badil_webhook_deliveries_total{event="push",status="200"}`,
+		},
+		{
+			name: "signed ignored pull_request action",
+			req: signedRequest("pull_request", []byte(`{"action":"edited","number":7,"installation":{"id":123},`+
+				`"repository":{"full_name":"acme/backend-1"}}`)),
+			want: `badil_webhook_deliveries_total{event="pull_request",status="200"}`,
 		},
 		{
 			name: "signed other event",
@@ -68,7 +89,7 @@ func TestWebhookMetrics(t *testing.T) {
 			name: "signed issue_comment",
 			req: signedRequest("issue_comment", []byte(`{"action":"created","installation":{"id":123},`+
 				`"issue":{"number":7,"state":"open"},"comment":{"body":"hello"}}`)),
-			want: `badil_webhook_deliveries_total{event="issue_comment",status="200"}`,
+			want: `badil_webhook_deliveries_total{event="comment",status="200"}`,
 		},
 		{
 			name: "signed unparsable",
@@ -78,7 +99,7 @@ func TestWebhookMetrics(t *testing.T) {
 		{
 			name: "signed foreign installation",
 			req:  signedRequest("installation", []byte(`{"action":"created","installation":{"id":999}}`)),
-			want: `badil_webhook_deliveries_total{event="installation",status="403"}`,
+			want: `badil_webhook_deliveries_total{event="other",status="403"}`,
 		},
 		{
 			name: "unsigned with an arbitrary event",
@@ -91,7 +112,7 @@ func TestWebhookMetrics(t *testing.T) {
 			srv, m := newMetricsServer(t)
 			srv.Handler().ServeHTTP(httptest.NewRecorder(), tc.req)
 
-			expected := "# HELP badil_webhook_deliveries_total GitHub webhook deliveries, by verified event and HTTP status.\n" +
+			expected := "# HELP badil_webhook_deliveries_total Forge webhook deliveries, by event and HTTP status.\n" +
 				"# TYPE badil_webhook_deliveries_total counter\n" +
 				tc.want + " 1\n"
 			if err := testutil.GatherAndCompare(m.Gatherer(), strings.NewReader(expected),

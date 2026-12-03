@@ -29,7 +29,7 @@ func redeployEvent(repo string) lifecycle.Event {
 // log capture.
 func deployedAtOld(t *testing.T, f *reconcileFake) *logCapture {
 	t.Helper()
-	capture := deployFirst(t, f, event("labeled", "front", "preview", "preview"))
+	capture := deployFirst(t, f, labelAdded("front", "preview", "preview"))
 	vals := *f.g.file("feature-pricing")
 	for i := range vals.Services {
 		if vals.Services[i].Name == "front" {

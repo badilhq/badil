@@ -116,8 +116,8 @@ func (f *loopFake) FanOutPRComments(context.Context, preview.Values, string) err
 	return errUnexpected
 }
 
-func (f *loopFake) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
-	return nil, errUnexpected
+func (f *loopFake) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, bool, error) {
+	return nil, false, errUnexpected
 }
 
 func (f *loopFake) ListOpenPullRequests(context.Context, string) ([]forge.PullRequest, error) {

@@ -116,8 +116,8 @@ func (f *fakeAPI) UpsertComment(_ context.Context, repo string, prNumber int, bo
 	return nil
 }
 
-func (f *fakeAPI) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
-	return nil, errors.New("unexpected ListChangedFiles")
+func (f *fakeAPI) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, bool, error) {
+	return nil, false, errors.New("unexpected ListChangedFiles")
 }
 
 func (f *fakeAPI) ListOpenPullRequests(context.Context, string) ([]forge.PullRequest, error) {

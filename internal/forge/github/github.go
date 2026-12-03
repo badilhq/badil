@@ -24,6 +24,10 @@ const prCommentMarker = "<!-- badil:preview -->"
 // perPage is the page size of the list calls, GitHub's maximum.
 const perPage = 100
 
+// maxListedFiles is the most files GitHub lists for a pull request: its
+// responses "include a maximum of 3000 files".
+const maxListedFiles = 3000
+
 // Forge is the GitHub forge: pull requests and comments through client,
 // webhook deliveries signed with app's secret from the installation
 // installationID, and the repo and pull request URLs of its web URL.
@@ -91,8 +95,7 @@ func (f *Forge) GetPullRequest(ctx context.Context, repo string, number int) (*f
 }
 
 // ListOpenPullRequests lists the open pull requests of repo, reading every
-// page (100 each). Their ChangedFiles is 0: a listed pull request has no
-// changed_files. A failure on any page is returned as an error; a repo that
+// page (100 each). A failure on any page is returned as an error; a repo that
 // is not owner/repo is forge.ErrNotFound.
 func (f *Forge) ListOpenPullRequests(ctx context.Context, repo string) ([]forge.PullRequest, error) {
 	owner, name, ok := splitRepo(repo)
@@ -119,34 +122,35 @@ func (f *Forge) ListOpenPullRequests(ctx context.Context, repo string) ([]forge.
 // pullRequest converts a go-github pull request.
 func pullRequest(pr *gh.PullRequest) forge.PullRequest {
 	return forge.PullRequest{
-		Open:         pr.GetState() == stateOpen,
-		HeadRef:      pr.GetHead().GetRef(),
-		HeadSHA:      pr.GetHead().GetSHA(),
-		Author:       pr.GetUser().GetLogin(),
-		URL:          pr.GetHTMLURL(),
-		Labels:       labelNames(pr.Labels),
-		Repo:         pr.GetBase().GetRepo().GetFullName(),
-		HeadRepo:     pr.GetHead().GetRepo().GetFullName(),
-		Number:       pr.GetNumber(),
-		ChangedFiles: pr.GetChangedFiles(),
+		Open:     pr.GetState() == stateOpen,
+		HeadRef:  pr.GetHead().GetRef(),
+		HeadSHA:  pr.GetHead().GetSHA(),
+		Author:   pr.GetUser().GetLogin(),
+		URL:      pr.GetHTMLURL(),
+		Labels:   labelNames(pr.Labels),
+		Repo:     pr.GetBase().GetRepo().GetFullName(),
+		HeadRepo: pr.GetHead().GetRepo().GetFullName(),
+		Number:   pr.GetNumber(),
 	}
 }
 
 // ListChangedFiles lists the files repo#number changes, reading every page
-// (100 files each). GitHub lists at most forge.MaxListedFiles. A failure on
-// any page is returned as an error; a repo that is not owner/repo is
+// (100 files each). GitHub lists at most maxListedFiles: a listing shorter
+// than that is complete; one that reaches it is complete only when the PR's
+// changed_files, read then, is at most maxListedFiles. A failure on any page
+// or on that read is returned as an error; a repo that is not owner/repo is
 // forge.ErrNotFound.
-func (f *Forge) ListChangedFiles(ctx context.Context, repo string, number int) ([]forge.ChangedFile, error) {
+func (f *Forge) ListChangedFiles(ctx context.Context, repo string, number int) ([]forge.ChangedFile, bool, error) {
 	owner, name, ok := splitRepo(repo)
 	if !ok {
-		return nil, errNoRepo(repo)
+		return nil, false, errNoRepo(repo)
 	}
 	opts := &gh.ListOptions{PerPage: perPage}
 	var files []forge.ChangedFile
 	for {
 		page, resp, err := f.gh.PullRequests.ListFiles(ctx, owner, name, number, opts)
 		if err != nil {
-			return nil, classifyHTTPError(resp, err)
+			return nil, false, classifyHTTPError(resp, err)
 		}
 		for _, file := range page {
 			files = append(files, forge.ChangedFile{
@@ -155,10 +159,18 @@ func (f *Forge) ListChangedFiles(ctx context.Context, repo string, number int) (
 			})
 		}
 		if resp == nil || resp.NextPage == 0 {
-			return files, nil
+			break
 		}
 		opts.Page = resp.NextPage
 	}
+	if len(files) < maxListedFiles {
+		return files, true, nil
+	}
+	pr, resp, err := f.gh.PullRequests.Get(ctx, owner, name, number)
+	if err != nil {
+		return nil, false, classifyHTTPError(resp, err)
+	}
+	return files, pr.GetChangedFiles() <= maxListedFiles, nil
 }
 
 // UpsertComment posts body as badil's comment on repo#number, prefixed with

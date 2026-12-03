@@ -18,8 +18,8 @@ func (s *Server) countDelivery(event string, status int) {
 
 // handleWebhook has the forge verify, parse and check the delivery
 // (forge.WebhookParser.ParseWebhook), then dispatches it to a per-event
-// handler. A rejected signature gets 401, and a delivery from any other
-// installation, or without one, gets 403. Parse and dispatch failures are
+// handler. A rejected signature gets 401, and a delivery the forge does not
+// allow (forge.ErrForbidden) gets 403. Parse and dispatch failures are
 // answered with 200: the delivery is authentic and there is nothing to
 // re-queue, so a non-2xx would only flag it as failed in Recent Deliveries.
 // GitHub does not automatically redeliver failed deliveries. Every delivery
@@ -36,7 +36,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, forge.ErrForbidden):
 		s.countDelivery(ev.Name, http.StatusForbidden)
-		http.Error(w, "installation not allowed", http.StatusForbidden)
+		http.Error(w, "delivery not allowed", http.StatusForbidden)
 		return
 	case err != nil:
 		s.countDelivery(ev.Name, http.StatusOK)
@@ -58,7 +58,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	s.dispatchEvent(ctx, ev)
 }
 
-// dispatchEvent routes a pull request, push or issue comment event to its
+// dispatchEvent routes a pull request, push or comment event to its
 // handler. The forge already logged the other events.
 func (s *Server) dispatchEvent(ctx context.Context, ev forge.Event) {
 	switch ev.Kind {
@@ -66,7 +66,7 @@ func (s *Server) dispatchEvent(ctx context.Context, ev forge.Event) {
 		s.handlePullRequest(ctx, ev)
 	case forge.KindPush:
 		s.app.OnPush(ctx, ev.Push)
-	case forge.KindIssueComment:
+	case forge.KindComment:
 		s.app.OnComment(ctx, ev.Comment)
 	case forge.KindOther:
 	}

@@ -178,15 +178,15 @@ func TestForgeOnMock_PullRequest(t *testing.T) {
 	want := forge.PullRequest{
 		Open: true, HeadRef: "feat/x", HeadSHA: "sha1", Author: "octocat",
 		URL: mockWebURL + "/acme/web/pull/5", Labels: []string{"bug"}, Repo: "acme/web",
-		HeadRepo: "mock-fork/web", Number: 5, ChangedFiles: 150,
+		HeadRepo: "mock-fork/web", Number: 5,
 	}
 	if !reflect.DeepEqual(*pr, want) {
 		t.Errorf("GetPullRequest = %+v, want %+v", *pr, want)
 	}
 
-	files, err := env.forge.ListChangedFiles(ctx, "acme/web", 5)
-	if err != nil {
-		t.Fatalf("ListChangedFiles: %v", err)
+	files, complete, err := env.forge.ListChangedFiles(ctx, "acme/web", 5)
+	if err != nil || !complete {
+		t.Fatalf("ListChangedFiles: complete %v, %v; want complete", complete, err)
 	}
 	if len(files) != 150 || files[0] != (forge.ChangedFile{Filename: "f0", PreviousFilename: "old0"}) ||
 		files[149] != (forge.ChangedFile{Filename: "f149"}) {
@@ -280,11 +280,15 @@ func TestForgeOnMock_ListInstallations(t *testing.T) {
 func TestForgeOnMock_Webhooks(t *testing.T) {
 	env := newMockEnv(t, mockSecret)
 	const pull = "/_mock/repos/acme/web/pulls/4"
-	prEvent := func(action, label, sha string, labels ...string) forge.Event {
-		return forge.Event{Name: "pull_request", Kind: forge.KindPullRequest, PullRequest: forge.PullRequestEvent{
-			Repo: "acme/web", Number: 4, Action: action, Label: label,
+	prEvent := func(action, sha string, edit func(*forge.PullRequestEvent), labels ...string) forge.Event {
+		e := forge.PullRequestEvent{
+			Repo: "acme/web", Number: 4, Action: action,
 			Labels: append([]string{}, labels...), HeadRef: "feat/x", HeadSHA: sha, Author: "octocat",
-		}}
+		}
+		if edit != nil {
+			edit(&e)
+		}
+		return forge.Event{Name: forge.EventPullRequest, Kind: forge.KindPullRequest, PullRequest: e}
 	}
 	for _, tc := range []struct {
 		name, method, path, body string
@@ -293,19 +297,23 @@ func TestForgeOnMock_Webhooks(t *testing.T) {
 	}{
 		{"open", http.MethodPost, "/_mock/repos/acme/web/pulls",
 			`{"number":4,"head_ref":"feat/x","head_sha":"sha1","author":"octocat"}`, http.StatusCreated,
-			prEvent("opened", "", "sha1")},
+			prEvent(forge.ActionOpened, "sha1", nil)},
 		{"label", http.MethodPost, pull + "/labels", `{"name":"preview"}`, http.StatusOK,
-			prEvent("labeled", "preview", "sha1", "preview")},
+			prEvent(forge.ActionUpdated, "sha1", func(e *forge.PullRequestEvent) {
+				e.LabelsAdded = []string{"preview"}
+			}, "preview")},
 		{"push", http.MethodPost, pull + "/push", `{"head_sha":"sha2"}`, http.StatusOK,
-			prEvent("synchronize", "", "sha2", "preview")},
+			prEvent(forge.ActionUpdated, "sha2", func(e *forge.PullRequestEvent) { e.NewHead = true }, "preview")},
 		{"unlabel", http.MethodDelete, pull + "/labels/preview", ``, http.StatusOK,
-			prEvent("unlabeled", "preview", "sha2")},
+			prEvent(forge.ActionUpdated, "sha2", func(e *forge.PullRequestEvent) {
+				e.LabelsRemoved = []string{"preview"}
+			})},
 		{"close", http.MethodPost, pull + "/close", `{"merged":true}`, http.StatusOK,
-			prEvent("closed", "", "sha2")},
+			prEvent(forge.ActionClosed, "sha2", nil)},
 		{"reopen", http.MethodPost, pull + "/reopen", ``, http.StatusOK,
-			prEvent("reopened", "", "sha2")},
+			prEvent(forge.ActionReopened, "sha2", nil)},
 		{"gitops push", http.MethodPost, "/_mock/repos/acme/gitops/push", `{"after":"sha9"}`, http.StatusOK,
-			forge.Event{Name: "push", Kind: forge.KindPush, Push: forge.PushEvent{
+			forge.Event{Name: forge.EventPush, Kind: forge.KindPush, Push: forge.PushEvent{
 				Repo: "acme/gitops", Ref: "refs/heads/main", DefaultBranch: "main", After: "sha9",
 			}}},
 	} {
@@ -336,9 +344,8 @@ func TestForgeOnMock_Comment(t *testing.T) {
 	if res.PullRequest.GetNumber() != 4 || res.PullRequest.GetState() != "open" {
 		t.Errorf("pull_request = %+v, want open PR 4", res.PullRequest)
 	}
-	want := forge.Event{Name: "issue_comment", Kind: forge.KindIssueComment, Comment: forge.CommentEvent{
-		Repo: "acme/web", Number: 4, Action: "created",
-		Body: "/preview redeploy", Commenter: "writer", PullRequest: true, Open: true,
+	want := forge.Event{Name: forge.EventComment, Kind: forge.KindComment, Comment: forge.CommentEvent{
+		Repo: "acme/web", Number: 4, Body: "/preview redeploy", Commenter: "writer", Open: true,
 	}}
 	if got := env.lastEvent(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("event = %+v, want %+v", got, want)

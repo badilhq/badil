@@ -69,7 +69,7 @@ func TestReconcile_LabellerWithWriteDeploys(t *testing.T) {
 		noWrite:     noWriteLogins(),
 	}
 	res := lifecycle.ReconcilePR(context.Background(), f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"))
+		labelAdded("front", "preview:pricing", "preview:pricing"))
 
 	if res.Outcome != lifecycle.OutcomeDeployed {
 		t.Errorf("result = %+v, want deployed", res)
@@ -126,7 +126,7 @@ func TestReconcile_LabellerRefused(t *testing.T) {
 				noWrite:     noWriteLogins(),
 			}
 			res := lifecycle.ReconcilePR(context.Background(), f.api(t),
-				event("labeled", "front", "preview:pricing", "bug", "preview:pricing"))
+				labelAdded("front", "preview:pricing", "bug", "preview:pricing"))
 
 			assertLabellerRefused(t, f, capture, res, tc.labeller, tc.body)
 			if want := []string{"apply", "upsert"}; !slices.Equal(f.calls, want) {
@@ -155,7 +155,7 @@ func TestReconcile_LabellerRefusedKeepsCleanup(t *testing.T) {
 		labelEvents: []labelEvent{{"triager", "preview:b"}},
 		noWrite:     noWriteLogins(),
 	}
-	res := lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview:b", "preview:b"))
+	res := lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview:b", "preview:b"))
 
 	assertLabellerRefused(t, f, capture, res, "triager", labellerBody("b", "triager", "preview:b"))
 	c := f.assertOneCommit(t, "chore(preview): unpin acme/front#42 from feature-pricing", "feature-pricing: delete")
@@ -184,7 +184,7 @@ func TestReconcile_LabellerRefusedIntoExistingPreview(t *testing.T) {
 		noWrite:     noWriteLogins(),
 	}
 	res := lifecycle.ReconcilePR(context.Background(), f.api(t),
-		event("synchronize", "front", "", "preview:pricing"))
+		newHead("front", "preview:pricing"))
 
 	assertLabellerRefused(t, f, capture, res, "triager", labellerBody("pricing", "triager", "preview:pricing"))
 	f.assertNothingPushed(t)
@@ -245,7 +245,7 @@ func TestReconcile_LabellerReadErrors(t *testing.T) {
 				permErr:   tc.permErr,
 			}
 			res := lifecycle.ReconcilePR(context.Background(), f.api(t),
-				event("labeled", "front", "preview:b", "preview:b"))
+				labelAdded("front", "preview:b", "preview:b"))
 
 			if res.Outcome != lifecycle.OutcomeFailed {
 				t.Errorf("result = %+v, want failed", res)
@@ -334,7 +334,7 @@ func TestReconcile_LabellerOfTargetLabels(t *testing.T) {
 				noWrite:     noWriteLogins(),
 			}
 			res := lifecycle.ReconcilePR(context.Background(), f.api(t),
-				event("synchronize", "front", "", tc.labels...))
+				newHead("front", tc.labels...))
 
 			if !slices.EqualFunc(f.labelled, [][]string{tc.want}, slices.Equal) {
 				t.Errorf("labelled = %v, want [%v]", f.labelled, tc.want)
@@ -364,8 +364,8 @@ func TestReconcile_LabellerNotCheckedWithoutDeploy(t *testing.T) {
 		pr   *forge.PullRequest
 		ev   lifecycle.Event
 	}{
-		{"closed", fetchedPR("front", false, "preview"), event("closed", "front", "", "preview")},
-		{"unlabeled", fetchedPR("front", true), event("unlabeled", "front", "preview")},
+		{"closed", fetchedPR("front", false, "preview"), event("closed", "front", "preview")},
+		{"unlabeled", fetchedPR("front", true), labelRemoved("front", "preview")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

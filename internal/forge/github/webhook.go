@@ -24,10 +24,14 @@ type installationEvent interface {
 // event label of the webhook deliveries metric.
 func webhookEvent(eventType string) string {
 	switch eventType {
-	case "ping", "installation", "installation_repositories", "pull_request", "push", "issue_comment":
-		return eventType
+	case "pull_request":
+		return forge.EventPullRequest
+	case "push":
+		return forge.EventPush
+	case "issue_comment":
+		return forge.EventComment
 	}
-	return "other"
+	return forge.EventOther
 }
 
 // ParseWebhook validates the delivery's signature, parses its payload, checks
@@ -39,7 +43,11 @@ func webhookEvent(eventType string) string {
 // forge.ErrForbidden (ping is exempt because it carries no installation).
 // ping, installation and installation_repositories deliveries, and the event
 // types badil does not handle, are logged here and returned with
-// forge.KindOther. The X-Github-Event value is logged as the event attribute.
+// forge.KindOther. A pull_request delivery is translated into a neutral pull
+// request event (pullRequestEvent); one whose action badil does not act on is
+// logged and returned with forge.KindOther. Only a created comment on a pull
+// request is a forge.KindComment. The X-Github-Event value is logged as the
+// event attribute.
 func (f *Forge) ParseWebhook(r *http.Request) (forge.Event, error) {
 	eventType := r.Header.Get("X-Github-Event")
 	ctx := r.Context()
@@ -88,14 +96,25 @@ func (f *Forge) ParseWebhook(r *http.Request) (forge.Event, error) {
 	case *gh.InstallationRepositoriesEvent:
 		logInstallationRepositories(ctx, e)
 	case *gh.PullRequestEvent:
+		pr, ok := pullRequestEvent(e)
+		if !ok {
+			slog.InfoContext(ctx, "webhook pull_request ignored",
+				slog.String("action", e.GetAction()),
+				slog.String("repo", e.GetRepo().GetFullName()),
+				slog.Int("pr_number", e.GetNumber()),
+			)
+			break
+		}
 		ev.Kind = forge.KindPullRequest
-		ev.PullRequest = pullRequestEvent(e)
+		ev.PullRequest = pr
 	case *gh.PushEvent:
 		ev.Kind = forge.KindPush
 		ev.Push = pushEvent(e)
 	case *gh.IssueCommentEvent:
-		ev.Kind = forge.KindIssueComment
-		ev.Comment = commentEvent(e)
+		if issue := e.GetIssue(); e.GetAction() == "created" && issue != nil && issue.IsPullRequest() {
+			ev.Kind = forge.KindComment
+			ev.Comment = commentEvent(e)
+		}
 	default:
 		// GitHub adds event types over time; that's not an error.
 		slog.WarnContext(ctx, "unhandled webhook event", slog.String("event", eventType))
@@ -103,22 +122,38 @@ func (f *Forge) ParseWebhook(r *http.Request) (forge.Event, error) {
 	return ev, nil
 }
 
-// pullRequestEvent returns the payload of a pull_request delivery.
-func pullRequestEvent(e *gh.PullRequestEvent) forge.PullRequestEvent {
-	var labels []string
-	if pr := e.GetPullRequest(); pr != nil {
-		labels = labelNames(pr.Labels)
-	}
-	return forge.PullRequestEvent{
+// pullRequestEvent translates a pull_request delivery into a neutral pull
+// request event: opened and reopened as themselves, synchronize as updated
+// with a new head, labeled and unlabeled as updated with the label added or
+// removed, closed as closed. ok is false for any other action.
+func pullRequestEvent(e *gh.PullRequestEvent) (forge.PullRequestEvent, bool) {
+	pr := forge.PullRequestEvent{
 		Repo:    e.GetRepo().GetFullName(),
 		Number:  e.GetNumber(),
-		Action:  e.GetAction(),
-		Label:   e.GetLabel().GetName(),
-		Labels:  labels,
 		HeadRef: e.GetPullRequest().GetHead().GetRef(),
 		HeadSHA: e.GetPullRequest().GetHead().GetSHA(),
 		Author:  e.GetPullRequest().GetUser().GetLogin(),
 	}
+	if p := e.GetPullRequest(); p != nil {
+		pr.Labels = labelNames(p.Labels)
+	}
+	switch e.GetAction() {
+	case "opened":
+		pr.Action = forge.ActionOpened
+	case "reopened":
+		pr.Action = forge.ActionReopened
+	case "synchronize":
+		pr.Action, pr.NewHead = forge.ActionUpdated, true
+	case "labeled":
+		pr.Action, pr.LabelsAdded = forge.ActionUpdated, []string{e.GetLabel().GetName()}
+	case "unlabeled":
+		pr.Action, pr.LabelsRemoved = forge.ActionUpdated, []string{e.GetLabel().GetName()}
+	case "closed":
+		pr.Action = forge.ActionClosed
+	default:
+		return forge.PullRequestEvent{}, false
+	}
+	return pr, true
 }
 
 // pushEvent returns the payload of a push delivery.
@@ -132,17 +167,16 @@ func pushEvent(e *gh.PushEvent) forge.PushEvent {
 	}
 }
 
-// commentEvent returns the payload of an issue_comment delivery.
+// commentEvent returns the comment of an issue_comment delivery on a pull
+// request.
 func commentEvent(e *gh.IssueCommentEvent) forge.CommentEvent {
 	issue := e.GetIssue()
 	return forge.CommentEvent{
-		Repo:        e.GetRepo().GetFullName(),
-		Number:      issue.GetNumber(),
-		Action:      e.GetAction(),
-		Body:        e.GetComment().GetBody(),
-		Commenter:   e.GetComment().GetUser().GetLogin(),
-		PullRequest: issue != nil && issue.IsPullRequest(),
-		Open:        issue.GetState() == stateOpen,
+		Repo:      e.GetRepo().GetFullName(),
+		Number:    issue.GetNumber(),
+		Body:      e.GetComment().GetBody(),
+		Commenter: e.GetComment().GetUser().GetLogin(),
+		Open:      issue.GetState() == stateOpen,
 	}
 }
 

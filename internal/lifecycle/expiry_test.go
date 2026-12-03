@@ -164,7 +164,7 @@ func TestReconcile_DeployClearsExpiry(t *testing.T) {
 	_ = expiry.Mark(context.Background(), "acme/front#42", front42, "old", now)
 	api := f.api(t)
 	api.Expiry = expiry
-	lifecycle.ReconcilePR(context.Background(), api, event("labeled", "front", "preview", "preview"))
+	lifecycle.ReconcilePR(context.Background(), api, labelAdded("front", "preview", "preview"))
 	if _, ok := expiry.record("acme/front#42"); ok {
 		t.Error("a deploy by the label flow kept the expiry record")
 	}
@@ -177,7 +177,7 @@ func TestReconcile_NoDeployKeepsExpiry(t *testing.T) {
 	_ = expiry.Mark(context.Background(), "acme/front#42", front42, "old", now)
 	api := f.api(t)
 	api.Expiry = expiry
-	lifecycle.ReconcilePR(context.Background(), api, event("synchronize", "front", "", "bug"))
+	lifecycle.ReconcilePR(context.Background(), api, newHead("front", "bug"))
 	if _, ok := expiry.record("acme/front#42"); !ok {
 		t.Error("a reconcile that deployed nothing cleared the expiry record")
 	}

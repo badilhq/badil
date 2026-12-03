@@ -47,7 +47,7 @@ func reconcileWith(t *testing.T, f *reconcileFake, c lifecycle.NamespaceChecker)
 	api := f.api(t)
 	api.Namespaces = c
 	return lifecycle.ReconcilePR(context.Background(), api,
-		event("labeled", "front", "preview:pricing", "preview:pricing"))
+		labelAdded("front", "preview:pricing", "preview:pricing"))
 }
 
 func TestReconcile_NamespaceInUseRefusesNewPreview(t *testing.T) {

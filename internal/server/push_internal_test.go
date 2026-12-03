@@ -39,8 +39,8 @@ func (*pushForge) GetPullRequest(context.Context, string, int) (*forge.PullReque
 	return nil, errUnexpected
 }
 
-func (*pushForge) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
-	return nil, errUnexpected
+func (*pushForge) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, bool, error) {
+	return nil, false, errUnexpected
 }
 
 func (*pushForge) ListOpenPullRequests(context.Context, string) ([]forge.PullRequest, error) {
@@ -221,7 +221,7 @@ func TestPush_BoundedBySyncTimeout(t *testing.T) {
 func assertCounter(t *testing.T, m *metrics.Metrics, name string, samples ...string) {
 	t.Helper()
 	help := map[string]string{
-		"badil_webhook_deliveries_total": "GitHub webhook deliveries, by verified event and HTTP status.",
+		"badil_webhook_deliveries_total": "Forge webhook deliveries, by event and HTTP status.",
 		"badil_previews_synced_total":    "Previews rewritten to match badil.yaml, by a sweep, a push or /v1/sync.",
 		"badil_status_events_total": "Renderer status events, by reported status and by whether they were " +
 			"recorded, ignored or failed.",

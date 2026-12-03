@@ -23,13 +23,33 @@ const (
 // quiet is how long a test waits to conclude that nothing arrives.
 const quiet = 100 * time.Millisecond
 
-// labelEvent is prEvent with the given added or removed label, payload labels
-// and a payload head SHA that differs from the fetched one.
-func labelEvent(action, label string, labels ...string) forge.Event {
+// payloadEvent is prEvent with the given payload labels and a payload head
+// SHA that differs from the fetched one.
+func payloadEvent(action string, labels ...string) forge.Event {
 	e := prEvent(action)
-	e.PullRequest.Label = label
 	e.PullRequest.Labels = append(e.PullRequest.Labels, labels...)
 	e.PullRequest.HeadSHA = payloadSHA
+	return e
+}
+
+// labelAdded is the updated payloadEvent adding label.
+func labelAdded(label string, labels ...string) forge.Event {
+	e := payloadEvent(forge.ActionUpdated, labels...)
+	e.PullRequest.LabelsAdded = []string{label}
+	return e
+}
+
+// previewRemoved is the updated payloadEvent removing the preview label.
+func previewRemoved(labels ...string) forge.Event {
+	e := payloadEvent(forge.ActionUpdated, labels...)
+	e.PullRequest.LabelsRemoved = []string{"preview"}
+	return e
+}
+
+// newHead is the updated payloadEvent with a new head.
+func newHead(labels ...string) forge.Event {
+	e := payloadEvent(forge.ActionUpdated, labels...)
+	e.PullRequest.NewHead = true
 	return e
 }
 
@@ -82,7 +102,7 @@ func drain(started chan string) []string {
 func TestReconcile_ClosedButReopenedAndLabeledDeploys(t *testing.T) {
 	fg := reconcileFake()
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	deliver(t, s, prEvent("closed"))
+	deliver(t, s, prEvent(forge.ActionClosed))
 
 	if fg.prCalls != 1 {
 		t.Errorf("GetPullRequest calls = %d, want 1", fg.prCalls)
@@ -111,7 +131,7 @@ func TestReconcile_ClosedFallsBackToPayloadTeardown(t *testing.T) {
 			tc.set(fg)
 			fg.previews = pinnedAt(teardownSlug)
 			s, capture := newTeardownServer(t, fg, app.Config{})
-			deliver(t, s, prEvent("closed"))
+			deliver(t, s, prEvent(forge.ActionClosed))
 
 			if fg.prCalls != tc.wantPRCalls {
 				t.Errorf("GetPullRequest calls = %d, want %d", fg.prCalls, tc.wantPRCalls)
@@ -151,11 +171,17 @@ func assertPayloadTeardown(t *testing.T, fg *fakeGitops, capture *LogCapture) {
 }
 
 func TestReconcile_ActionsStartReconcile(t *testing.T) {
-	for _, action := range []string{"opened", "reopened", "synchronize", "labeled", "unlabeled"} {
-		t.Run(action, func(t *testing.T) {
+	for name, e := range map[string]forge.Event{
+		"opened":          payloadEvent(forge.ActionOpened, "preview"),
+		"reopened":        payloadEvent(forge.ActionReopened, "preview"),
+		"updated head":    newHead("preview"),
+		"updated added":   labelAdded("preview", "preview"),
+		"updated removed": previewRemoved(),
+	} {
+		t.Run(name, func(t *testing.T) {
 			fg := reconcileFake()
 			s, _ := newTeardownServer(t, fg, app.Config{})
-			deliver(t, s, labelEvent(action, "preview", "preview"))
+			deliver(t, s, e)
 
 			if got := drain(fg.started); len(got) == 0 || got[0] != "catalog" {
 				t.Errorf("started = %v, want a reconcile (catalog first)", got)
@@ -165,11 +191,11 @@ func TestReconcile_ActionsStartReconcile(t *testing.T) {
 }
 
 func TestReconcile_OtherActionsStartNothing(t *testing.T) {
-	for _, action := range []string{"edited", "assigned"} {
+	for _, action := range []string{"", "unknown"} {
 		t.Run(action, func(t *testing.T) {
 			fg := reconcileFake()
 			s, _ := newTeardownServer(t, fg, app.Config{})
-			deliver(t, s, labelEvent(action, "preview", "preview"))
+			deliver(t, s, payloadEvent(action, "preview"))
 
 			if got := drain(fg.started); len(got) != 0 {
 				t.Errorf("started = %v, want nothing", got)
@@ -181,7 +207,7 @@ func TestReconcile_OtherActionsStartNothing(t *testing.T) {
 func TestReconcile_LabeledDeploysFetchedHead(t *testing.T) {
 	fg := reconcileFake()
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	deliver(t, s, labelEvent("labeled", "preview", "preview"))
+	deliver(t, s, labelAdded("preview", "preview"))
 
 	if fg.prCalls != 1 {
 		t.Errorf("GetPullRequest calls = %d, want 1", fg.prCalls)
@@ -205,7 +231,7 @@ func TestReconcile_UnlabeledTearsDownWithReason(t *testing.T) {
 	fg.pr = fetchedPR(true, "bug")
 	fg.previews = pinnedAt("feature-pricing")
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	deliver(t, s, labelEvent("unlabeled", "preview", "bug"))
+	deliver(t, s, previewRemoved("bug"))
 
 	if fg.teardownSlug != "feature-pricing" || fg.teardownRepo != "acme/backend-1" || fg.teardownNumber != 42 {
 		t.Errorf("teardown(%q, %q, %d), want (feature-pricing, acme/backend-1, 42)",
@@ -228,9 +254,9 @@ func TestReconcile_GuardSkipsPRRead(t *testing.T) {
 		name string
 		e    forge.Event
 	}{
-		{name: "opened without the label", e: labelEvent("opened", "", "bug")},
-		{name: "synchronize without the label", e: labelEvent("synchronize", "")},
-		{name: "labeled with another label", e: labelEvent("labeled", "bug", "bug", "preview")},
+		{name: "opened without the label", e: payloadEvent(forge.ActionOpened, "bug")},
+		{name: "new head without the label", e: newHead()},
+		{name: "another label added", e: labelAdded("bug", "bug", "preview")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -249,7 +275,7 @@ func TestReconcile_GuardSkipsPRRead(t *testing.T) {
 func TestReconcile_MissingFields(t *testing.T) {
 	fg := reconcileFake()
 	s, capture := newTeardownServer(t, fg, app.Config{})
-	e := labelEvent("labeled", "preview", "preview")
+	e := labelAdded("preview", "preview")
 	e.PullRequest.Repo = ""
 	deliver(t, s, e)
 
@@ -260,7 +286,7 @@ func TestReconcile_MissingFields(t *testing.T) {
 	if r.Level != slog.LevelInfo {
 		t.Errorf("level = %v, want INFO", r.Level)
 	}
-	if attrs["reason"].String() != "missing pr fields" || attrs["action"].String() != "labeled" ||
+	if attrs["reason"].String() != "missing pr fields" || attrs["action"].String() != "updated" ||
 		attrs["pr_number"].Int64() != 42 || attrs["repo"].String() != "" {
 		t.Errorf("attrs = %v", attrs)
 	}
@@ -272,7 +298,7 @@ func TestReconcile_WaitBackgroundCoversReconcile(t *testing.T) {
 	fg.previews = pinnedAt("feature-pricing")
 	fg.applyGate = make(chan struct{})
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	s.handlePullRequest(context.Background(), labelEvent("unlabeled", "preview"))
+	s.handlePullRequest(context.Background(), previewRemoved())
 
 	expired, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -293,14 +319,14 @@ func TestReconcile_PanicRecovered(t *testing.T) {
 	fg.pr = fetchedPR(false)
 	fg.applyPanic = true
 	s, capture := newTeardownServer(t, fg, app.Config{})
-	deliver(t, s, labelEvent("unlabeled", "preview"))
+	deliver(t, s, previewRemoved())
 
 	r, attrs := teardownRecord(t, capture, "preview reconcile panicked")
 	if r.Level != slog.LevelError {
 		t.Errorf("level = %v, want ERROR", r.Level)
 	}
 	if attrs["repo"].String() != "acme/backend-1" || attrs["pr_number"].Int64() != 42 ||
-		attrs["action"].String() != "unlabeled" || !strings.Contains(attrs["panic"].String(), "fake apply panic") {
+		attrs["action"].String() != "updated" || !strings.Contains(attrs["panic"].String(), "fake apply panic") {
 		t.Errorf("attrs = %v", attrs)
 	}
 }
@@ -321,8 +347,8 @@ func waitStarted(t *testing.T, started chan string, want string) {
 func TestJobs_NeverOverlap(t *testing.T) {
 	fg := &fakeGitops{applyGate: make(chan struct{}), pr: closedPR(), started: make(chan string, 4)}
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	s.handlePullRequest(context.Background(), prEvent("closed"))
-	s.handlePullRequest(context.Background(), prEvent("closed"))
+	s.handlePullRequest(context.Background(), prEvent(forge.ActionClosed))
+	s.handlePullRequest(context.Background(), prEvent(forge.ActionClosed))
 
 	waitStarted(t, fg.started, "catalog")
 	waitStarted(t, fg.started, "apply")
@@ -354,7 +380,7 @@ func TestJobs_TimeoutStartsAfterLock(t *testing.T) {
 		<-gate
 	})
 	<-started
-	s.handlePullRequest(ctx, labelEvent("labeled", "preview", "preview"))
+	s.handlePullRequest(ctx, labelAdded("preview", "preview"))
 	time.Sleep(3 * timeout)
 	close(gate)
 	if err := s.app.WaitBackground(ctx); err != nil {
@@ -370,7 +396,7 @@ func TestJobs_TimeoutStartsAfterLock(t *testing.T) {
 func TestReconcile_RecordsMetrics(t *testing.T) {
 	m := metrics.New()
 	s, _ := newTeardownServer(t, reconcileFake(), app.Config{Metrics: m}, WithMetrics(m))
-	deliver(t, s, labelEvent("labeled", "preview", "preview"))
+	deliver(t, s, labelAdded("preview", "preview"))
 
 	expected := `
 # HELP badil_reconciles_total Pull request reconciles, by outcome.

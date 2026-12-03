@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/badilhq/badil/internal/app"
+	"github.com/badilhq/badil/internal/forge"
 	"github.com/badilhq/badil/internal/lifecycle"
 )
 
@@ -13,7 +14,8 @@ import (
 func catchUpEvent() lifecycle.Event {
 	return lifecycle.Event{
 		Target:  lifecycle.Target{Repo: "acme/backend-1", Number: 42},
-		Action:  "synchronize",
+		Action:  forge.ActionUpdated,
+		NewHead: true,
 		HeadRef: "feature/add-pricing",
 		Labels:  []string{"preview"},
 	}
@@ -37,7 +39,7 @@ func TestQueueReconcile_WaitsForWebhookReconciles(t *testing.T) {
 	}
 	s, _ := newTeardownServer(t, fg, app.Config{})
 	ctx := context.Background()
-	s.handlePullRequest(ctx, prEvent("closed"))
+	s.handlePullRequest(ctx, prEvent(forge.ActionClosed))
 	waitStarted(t, fg.started, "catalog")
 	waitStarted(t, fg.started, "apply")
 
@@ -75,7 +77,7 @@ func TestQueueReconcile_PanicIsAFailure(t *testing.T) {
 	if res := result(t, results); res.Outcome != lifecycle.OutcomeFailed {
 		t.Errorf("result = %+v, want the failed outcome", res)
 	}
-	if _, attrs := teardownRecord(t, capture, "preview reconcile panicked"); attrs["action"].String() != "synchronize" {
-		t.Errorf("panic logged with %v, want action synchronize", attrs)
+	if _, attrs := teardownRecord(t, capture, "preview reconcile panicked"); attrs["action"].String() != "updated" {
+		t.Errorf("panic logged with %v, want action updated", attrs)
 	}
 }

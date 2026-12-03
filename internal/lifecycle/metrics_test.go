@@ -74,7 +74,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 		{
 			name: "deployed",
 			f:    &reconcileFake{pr: fetchedPR("front", true, "preview")},
-			ev:   event("labeled", "front", "preview", "preview"),
+			ev:   labelAdded("front", "preview", "preview"),
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="deployed"}`: 1,
 			},
@@ -82,7 +82,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 		{
 			name: "payload skip",
 			f:    &reconcileFake{},
-			ev:   event("labeled", "front", "bug", "bug"),
+			ev:   labelAdded("front", "bug", "bug"),
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="skipped"}`:         1,
 				`badil_reconcile_skips_total{reason="other label"}`: 1,
@@ -91,7 +91,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 		{
 			name: "fork skip",
 			f:    &reconcileFake{pr: fork},
-			ev:   event("labeled", "front", "preview", "preview"),
+			ev:   labelAdded("front", "preview", "preview"),
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="skipped"}`:     1,
 				`badil_reconcile_skips_total{reason="fork pr"}`: 1,
@@ -105,7 +105,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 					"pricing": held, "feature-pricing": onlyFront42(),
 				},
 			},
-			ev: event("labeled", "front", "preview:pricing", "preview:pricing"),
+			ev: labelAdded("front", "preview:pricing", "preview:pricing"),
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="skipped"}`:                        1,
 				`badil_reconcile_skips_total{reason="service held by another pr"}`: 1,
@@ -115,7 +115,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 		{
 			name: "conflict skip",
 			f:    &reconcileFake{pr: fetchedPR("front", true, "preview:a", "preview:b")},
-			ev:   event("labeled", "front", "preview:b", "preview:b"),
+			ev:   labelAdded("front", "preview:b", "preview:b"),
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="skipped"}`:                        1,
 				`badil_reconcile_skips_total{reason="conflicting preview labels"}`: 1,
@@ -125,7 +125,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 		{
 			name: "catalog failure",
 			f:    &reconcileFake{catalogErr: errors.New("boom")},
-			ev:   event("labeled", "front", "preview", "preview"),
+			ev:   labelAdded("front", "preview", "preview"),
 			want: map[string]float64{`badil_reconciles_total{outcome="failed"}`: 1},
 		},
 		{
@@ -134,7 +134,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 				pr:  fetchedPR("front", true, "preview:pricing"),
 				raw: map[string]string{"previews/pricing/values.yaml": "services: [\n"},
 			},
-			ev: event("labeled", "front", "preview:pricing", "preview:pricing"),
+			ev: labelAdded("front", "preview:pricing", "preview:pricing"),
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="failed"}`:               1,
 				`badil_teardowns_total{result="noop",trigger="webhook"}`: 1,
@@ -146,13 +146,13 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 				pr:         fetchedPR("front", true, "preview"),
 				beforePush: func(*storetest.Remote) error { return errors.New("boom") },
 			},
-			ev:   event("labeled", "front", "preview", "preview"),
+			ev:   labelAdded("front", "preview", "preview"),
 			want: map[string]float64{`badil_reconciles_total{outcome="failed"}`: 1},
 		},
 		{
 			name: "torn down",
 			f:    &reconcileFake{pr: fetchedPR("front", true, "bug"), previews: branchPreview},
-			ev:   event("labeled", "front", "preview", "preview"),
+			ev:   labelAdded("front", "preview", "preview"),
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="torn_down"}`:               1,
 				`badil_teardowns_total{result="deleted",trigger="webhook"}`: 1,
@@ -164,7 +164,7 @@ func TestReconcileMetrics_Outcomes(t *testing.T) {
 				catalogErr: errors.New("boom"),
 				previews:   map[string]*preview.Values{"feature-x": onlyFront42()},
 			},
-			ev: lifecycle.Event{Target: event("", "front", "").Target, Action: "closed", HeadRef: "feature/x"},
+			ev: lifecycle.Event{Target: event("", "front").Target, Action: "closed", HeadRef: "feature/x"},
 			want: map[string]float64{
 				`badil_reconciles_total{outcome="torn_down"}`:               1,
 				`badil_teardowns_total{result="deleted",trigger="webhook"}`: 1,
@@ -205,7 +205,7 @@ func TestTeardownMetrics_Results(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			captureLogs(t)
 			f := &reconcileFake{Metrics: metrics.New(), previews: tc.previews, raw: tc.raw}
-			target := event("", "front", "").Target
+			target := event("", "front").Target
 			lifecycle.TeardownPRs(context.Background(), f.teardownAPI(t), target, []string{"feature-x"},
 				lifecycle.PRClosedReason)
 
@@ -223,7 +223,7 @@ func TestTeardownMetrics_WebhookDeleteDecrementsPreviews(t *testing.T) {
 		previews: map[string]*preview.Values{"feature-x": onlyFront42()},
 	}
 	f.PreviewsListed(2)
-	target := event("", "front", "").Target
+	target := event("", "front").Target
 	lifecycle.TeardownPRs(context.Background(), f.teardownAPI(t), target, []string{"feature-x"},
 		lifecycle.PRClosedReason)
 
@@ -237,12 +237,12 @@ func TestReconcileMetrics_CreateIncrementsPreviews(t *testing.T) {
 	captureLogs(t)
 	f := &reconcileFake{Metrics: metrics.New(), pr: fetchedPR("monorepo", true, "preview")}
 	f.PreviewsListed(1)
-	ev := event("labeled", "monorepo", "preview", "preview")
+	ev := labelAdded("monorepo", "preview", "preview")
 	lifecycle.ReconcilePR(context.Background(), f.api(t), ev)
 	assertMetrics(t, f.Metrics, map[string]float64{`badil_previews`: 2}, "badil_previews")
 
 	f.pr = fetchedPR("front", true, "preview")
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview", "preview"))
 	assertMetrics(t, f.Metrics, map[string]float64{`badil_previews`: 2}, "badil_previews")
 }
 

@@ -377,10 +377,10 @@ func TestWait_OtherLabelLeavesTheAnswer(t *testing.T) {
 	fg := reconcileFake()
 	s, _, _ := newReadServer(t, fg, app.Config{})
 	path := "/v1/wait?repo=acme/backend-1&pr=42"
-	deliver(t, s, labelEvent("opened", ""))
+	deliver(t, s, payloadEvent(forge.ActionOpened))
 	assertState(t, waitFor(t, s, path), "skipped", "not labeled")
 
-	deliver(t, s, labelEvent("labeled", "bug", "bug"))
+	deliver(t, s, labelAdded("bug", "bug"))
 	assertState(t, waitFor(t, s, path), "skipped", "not labeled")
 	if fg.prCalls != 0 {
 		t.Errorf("PR read %d times, want none", fg.prCalls)
@@ -390,7 +390,7 @@ func TestWait_OtherLabelLeavesTheAnswer(t *testing.T) {
 func TestWait_WebhookUnlabeledPRSkipped(t *testing.T) {
 	fg := reconcileFake()
 	s, _, _ := newReadServer(t, fg, app.Config{})
-	e := prEvent("opened")
+	e := prEvent(forge.ActionOpened)
 	e.PullRequest.HeadSHA = statusSHA
 	deliver(t, s, e)
 
@@ -405,7 +405,7 @@ func TestWait_LabellerWithoutWriteRefused(t *testing.T) {
 	fg := reconcileFake()
 	fg.labeller, fg.noWrite = "triager", map[string]bool{"triager": true}
 	s, _, _ := newReadServer(t, fg, app.Config{})
-	deliver(t, s, labelEvent("labeled", "preview", "preview"))
+	deliver(t, s, labelAdded("preview", "preview"))
 	assertState(t, waitFor(t, s, "/v1/wait?repo=acme/backend-1&pr=42"), "refused", "labeller without write access")
 }
 
@@ -413,7 +413,7 @@ func TestWait_FailedReconcile(t *testing.T) {
 	fg := reconcileFake()
 	fg.prErr = forge.ErrNotFound
 	s, _, _ := newReadServer(t, fg, app.Config{})
-	deliver(t, s, labelEvent("labeled", "preview", "preview"))
+	deliver(t, s, labelAdded("preview", "preview"))
 	assertState(t, waitFor(t, s, "/v1/wait?repo=acme/backend-1&pr=42"), "failed", "reconcile failed")
 	assertState(t, waitFor(t, s, "/v1/wait?repo=acme/backend-1&pr=42&sha="+payloadSHA), "failed", "reconcile failed")
 }

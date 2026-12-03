@@ -263,8 +263,8 @@ func (f *fakeGitops) GetPullRequest(_ context.Context, repo string, number int) 
 	return f.pr, nil
 }
 
-func (f *fakeGitops) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
-	return nil, nil
+func (f *fakeGitops) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, bool, error) {
+	return nil, true, nil
 }
 
 func (f *fakeGitops) ListOpenPullRequests(_ context.Context, repo string) ([]forge.PullRequest, error) {
