@@ -199,18 +199,18 @@ badil's Go packages are grouped in layers, and each package imports only what it
 |---|---|---|
 | Domain | `internal/preview`, `internal/catalog` | The standard library, yaml.v3, doublestar, jsonschema and other domain packages. |
 | Use cases and ports | `internal/forge`, `internal/lifecycle`, `internal/app` | The same libraries, domain and use-case packages. |
-| Adapters | `internal/store` (with `internal/store/storetest`), `internal/forge/github` (with `internal/forge/github/githubtest`), `internal/github`, `internal/namespace`, `internal/status`, `internal/status/kube`, `internal/expiry`, `internal/expiry/kube`, `internal/metrics`, `internal/server` (with `internal/server/mocks`), `internal/api`, `internal/apiclient`, `internal/config` | Any library, domain and use cases, and another adapter only as listed below. |
+| Adapters | `internal/store` (with `internal/store/storetest`), `internal/forge/github` (with `internal/forge/github/githubtest`), `internal/baseurl`, `internal/namespace`, `internal/status`, `internal/status/kube`, `internal/expiry`, `internal/expiry/kube`, `internal/metrics`, `internal/server` (with `internal/server/mocks`), `internal/api`, `internal/apiclient`, `internal/config` | Any library, domain and use cases, and another adapter only as listed below. |
 | Tooling | `internal/chartvalues`, `internal/fakegithub`, `internal/archtest`, `cmd/schemagen`, `cmd/fakegithub` | Anything. |
 | Composition root | `cmd/badil` | Anything. |
 
 Allowed adapter imports:
 
-- `internal/forge/github` → `internal/github`
+- `internal/forge/github` → `internal/baseurl`
 - `internal/server` → `internal/api`
 - `internal/apiclient` → `internal/api`
 - `internal/status/kube` → `internal/status`
 - `internal/expiry/kube` → `internal/expiry`
-- `internal/config` → `internal/github`
+- `internal/config` → `internal/baseurl`
 
 Domain and use-case packages never reach go-git, go-github, ghinstallation, client-go, Prometheus, chi or cobra, not even through another package.
 
@@ -220,3 +220,9 @@ How it is checked:
 - `internal/archtest` checks each package's transitive imports (CI job `test`).
 - Test files are exempt from both.
 - A new package is added to the table above, to a depguard rule and to the map of `internal/archtest`.
+
+### Forges
+
+Each forge is one adapter package, `internal/forge/<name>`, and `FORGE` picks the one an instance serves (`github`, the default and only one, is `internal/forge/github`). The package holds everything specific to its forge: its API client and authentication, its webhook signature and event translation, its startup check, badil's commit identity and git username on it, its URL rules and the loading of its own settings. `internal/config` reads only the forge-neutral settings and `FORGE`.
+
+A forge implements `forge.Provider`: the `forge.Forge` port, the `forge.WebhookParser` whose `Name()` is its `FORGE` value and the segment of its webhook route `POST /webhooks/<name>`, `CommitIdentity` (badil's identity on the forge, used without `GITOPS_COMMIT_NAME` and `GITOPS_COMMIT_EMAIL`) and `GitUsername` (the username sent with `GITOPS_REPO_TOKEN` without `GITOPS_REPO_USERNAME`). `cmd/badil` builds the provider `FORGE` names after `config.Load`: it loads the forge's settings, builds it, then runs its startup check. A new forge adds its package, its case there, its `FORGE` value to `internal/config` and the chart's `config.forge`, and its rows to the layer table, depguard and `internal/archtest`.
