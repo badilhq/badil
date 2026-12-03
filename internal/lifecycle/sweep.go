@@ -130,11 +130,11 @@ func prStates(ctx context.Context, api SweepAPI, slugs []string) map[string]*for
 				continue
 			}
 			tried[key] = true
-			pr, prErr := api.Forge.GetPullRequest(ctx, t.Owner, t.Repo, t.Number)
+			pr, prErr := api.Forge.GetPullRequest(ctx, t.Repo, t.Number)
 			if prErr != nil {
 				slog.WarnContext(ctx, "cleanup pr state unknown",
 					slog.String("slug", slug),
-					slog.String("repo", t.FullName),
+					slog.String("repo", t.Repo),
 					slog.Int("pr_number", t.Number),
 					slog.String("err", prErr.Error()),
 				)
@@ -146,10 +146,10 @@ func prStates(ctx context.Context, api SweepAPI, slugs []string) map[string]*for
 	return states
 }
 
-// PRKey identifies the PR of t: its owner/repo, lowercased as GitHub
-// compares them case-insensitively, and number.
+// PRKey identifies the PR of t: its repository path, lowercased as paths
+// compare case-insensitively, and number: <lowercased path>#<number>.
 func PRKey(t Target) string {
-	return fmt.Sprintf("%s/%s#%d", strings.ToLower(t.Owner), strings.ToLower(t.Repo), t.Number)
+	return fmt.Sprintf("%s#%d", strings.ToLower(t.Repo), t.Number)
 }
 
 // sweepPlan is a sweep once the PR states were read. change runs it on the
@@ -409,7 +409,15 @@ func afterSync(
 		return
 	}
 	body := preview.BuildSummary(
-		f.ParsePRURL, slug, result.Values, catalog.URLs, catalog.ArgoCDURL, result.Excluded, res.Subject, res.URL,
+		f.ParsePRURL,
+		f.CommitURL,
+		slug,
+		result.Values,
+		catalog.URLs,
+		catalog.ArgoCDURL,
+		result.Excluded,
+		res.Subject,
+		res.URL,
 	)
 	if fanErr := fanOut(ctx, f, result.Values, body); fanErr != nil {
 		slog.WarnContext(ctx, "preview sync comment failed",
@@ -437,7 +445,7 @@ func expired(vals preview.Values, cutoff time.Time) bool {
 }
 
 // pinnedPRs returns one Target per distinct PR referenced by a pinned entry of
-// vals, in file order. PRs compare on lowercase owner/repo and number. Entries
+// vals, in file order. PRs compare on lowercase repository path and number. Entries
 // without metadata or with a pr-url parse rejects are skipped.
 func pinnedPRs(parse preview.PRURLParser, slug string, vals preview.Values) []Target {
 	var targets []Target
@@ -446,11 +454,11 @@ func pinnedPRs(parse preview.PRURLParser, slug string, vals preview.Values) []Ta
 		if svc.CommitSha == "" || svc.Metadata == nil {
 			continue
 		}
-		owner, repo, number, ok := parse(svc.Metadata.PRURL)
+		repo, number, ok := parse(svc.Metadata.PRURL)
 		if !ok {
 			continue
 		}
-		t := Target{Slug: slug, Owner: owner, Repo: repo, FullName: owner + "/" + repo, Number: number}
+		t := Target{Slug: slug, Repo: repo, Number: number}
 		if seen[PRKey(t)] {
 			continue
 		}

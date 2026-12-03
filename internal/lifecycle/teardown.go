@@ -61,11 +61,10 @@ type TeardownAPI struct {
 
 // Target identifies a preview and the PR to tear down or reconcile.
 type Target struct {
-	Slug     string
-	Owner    string
-	Repo     string
-	FullName string
-	Number   int
+	Slug string
+	// Repo is the PR's repository path on the forge.
+	Repo   string
+	Number int
 }
 
 // teardownStep is the teardown of the PR tt from the preview tt.Slug in an
@@ -93,11 +92,11 @@ func (s *teardownStep) run(tree Tree, parsePR preview.PRURLParser) {
 	s.ran = true
 	if s.services != nil {
 		s.result, s.err = unpinPreviewServices(
-			tree, parsePR, s.tt.Slug, s.tt.Owner, s.tt.Repo, s.tt.Number, s.services,
+			tree, parsePR, s.tt.Slug, s.tt.Repo, s.tt.Number, s.services,
 		)
 		return
 	}
-	s.result, s.err = teardownPreview(tree, parsePR, s.tt.Slug, s.tt.Owner, s.tt.Repo, s.tt.Number)
+	s.result, s.err = teardownPreview(tree, parsePR, s.tt.Slug, s.tt.Repo, s.tt.Number)
 }
 
 // removed reports whether the step removed the PR from its preview.
@@ -133,7 +132,7 @@ func removedSlugs(steps []*teardownStep) []string {
 // unpinSubject is the commit subject of an operation that only unpins the PR
 // tt from slugs or deletes them.
 func unpinSubject(tt Target, slugs []string) string {
-	return fmt.Sprintf("chore(preview): unpin %s#%d from %s", tt.FullName, tt.Number, strings.Join(slugs, ", "))
+	return fmt.Sprintf("chore(preview): unpin %s#%d from %s", tt.Repo, tt.Number, strings.Join(slugs, ", "))
 }
 
 // teardownPRs tears the PR tt down from each of slugs, with reason and the
@@ -179,7 +178,7 @@ func afterTeardown(
 		api.Recorder.Teardown(s.trigger, teardownError)
 		slog.ErrorContext(ctx, "preview teardown failed",
 			slog.String("slug", tt.Slug),
-			slog.String("repo", tt.FullName),
+			slog.String("repo", tt.Repo),
 			slog.Int("pr_number", tt.Number),
 			slog.String("err", err.Error()),
 		)
@@ -190,7 +189,7 @@ func afterTeardown(
 		api.Recorder.Teardown(s.trigger, teardownNoop)
 		slog.InfoContext(ctx, "preview teardown skipped",
 			slog.String("slug", tt.Slug),
-			slog.String("repo", tt.FullName),
+			slog.String("repo", tt.Repo),
 			slog.Int("pr_number", tt.Number),
 			slog.String("reason", "no preview or no matching service"),
 		)
@@ -203,7 +202,7 @@ func afterTeardown(
 	}
 	slog.InfoContext(ctx, "preview teardown",
 		slog.String("slug", tt.Slug),
-		slog.String("repo", tt.FullName),
+		slog.String("repo", tt.Repo),
 		slog.Int("pr_number", tt.Number),
 		slog.String("removed", strings.Join(result.Removed, ", ")),
 		slog.Bool("deleted", result.Deleted),
@@ -212,7 +211,7 @@ func afterTeardown(
 
 	if s.commentPR {
 		body := preview.BuildTeardownSummary(tt.Slug, result.Removed, result.Deleted, s.reason, res.Subject, res.URL)
-		if upsertErr := api.Forge.UpsertComment(ctx, tt.Owner, tt.Repo, tt.Number, body); upsertErr != nil {
+		if upsertErr := api.Forge.UpsertComment(ctx, tt.Repo, tt.Number, body); upsertErr != nil {
 			teardownCommentFailed(ctx, tt, upsertErr)
 		}
 	}
@@ -220,8 +219,15 @@ func afterTeardown(
 		return true
 	}
 	summary := preview.BuildSummary(
-		api.Forge.ParsePRURL, tt.Slug, result.Values, result.Catalog.URLs, result.Catalog.ArgoCDURL,
-		result.Excluded, res.Subject, res.URL,
+		api.Forge.ParsePRURL,
+		api.Forge.CommitURL,
+		tt.Slug,
+		result.Values,
+		result.Catalog.URLs,
+		result.Catalog.ArgoCDURL,
+		result.Excluded,
+		res.Subject,
+		res.URL,
 	)
 	if fanErr := api.FanOut(ctx, api.Forge, result.Values, summary); fanErr != nil {
 		teardownCommentFailed(ctx, tt, fanErr)
@@ -234,7 +240,7 @@ func afterTeardown(
 func teardownCommentFailed(ctx context.Context, tt Target, err error) {
 	slog.WarnContext(ctx, "preview teardown comment failed",
 		slog.String("slug", tt.Slug),
-		slog.String("repo", tt.FullName),
+		slog.String("repo", tt.Repo),
 		slog.Int("pr_number", tt.Number),
 		slog.String("err", err.Error()),
 	)

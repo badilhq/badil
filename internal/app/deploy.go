@@ -34,18 +34,17 @@ func (e *CatalogReadError) Unwrap() error {
 // not a repository URL of the forge.
 var ErrServiceRepoNotOnForge = errors.New("service repo is not a repository of the forge")
 
-// PullRequestReadError is a deploy whose pull request Owner/Repo#Number
-// could not be read: Err is the forge's error, forge.ErrNotFound when the
-// pull request does not exist.
+// PullRequestReadError is a deploy whose pull request Repo#Number could not
+// be read, Repo being the repository path: Err is the forge's error,
+// forge.ErrNotFound when the pull request does not exist.
 type PullRequestReadError struct {
-	Owner  string
 	Repo   string
 	Number int
 	Err    error
 }
 
 func (e *PullRequestReadError) Error() string {
-	return fmt.Sprintf("read pull request %s/%s#%d: %v", e.Owner, e.Repo, e.Number, e.Err)
+	return fmt.Sprintf("read pull request %s#%d: %v", e.Repo, e.Number, e.Err)
 }
 
 func (e *PullRequestReadError) Unwrap() error {
@@ -95,18 +94,17 @@ func (a *App) Deploy(ctx context.Context, r DeployRequest) (DeployOutcome, error
 		return DeployOutcome{}, ErrServiceNotInCatalog
 	}
 
-	owner, repo, ok := a.forge.ParseRepoURL(services.Catalog.Repos[r.Service])
+	repo, ok := a.forge.ParseRepoURL(services.Catalog.Repos[r.Service])
 	if !ok {
 		return DeployOutcome{}, ErrServiceRepoNotOnForge
 	}
-	pr, err := a.forge.GetPullRequest(ctx, owner, repo, r.PRNumber)
+	pr, err := a.forge.GetPullRequest(ctx, repo, r.PRNumber)
 	if err != nil {
-		return DeployOutcome{}, &PullRequestReadError{Owner: owner, Repo: repo, Number: r.PRNumber, Err: err}
+		return DeployOutcome{}, &PullRequestReadError{Repo: repo, Number: r.PRNumber, Err: err}
 	}
 
 	slug := preview.Slugify(pr.HeadRef)
 	inputs := preview.DeployInputs{
-		GitopsRepo:     "", // not used downstream; carry-over from earlier shape
 		ServiceName:    r.Service,
 		HeadRef:        pr.HeadRef,
 		CommitSha:      r.CommitSha,

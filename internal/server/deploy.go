@@ -155,7 +155,7 @@ func writePullRequestReadError(
 ) {
 	if errors.Is(prErr.Err, forge.ErrNotFound) {
 		writeJSONError(ctx, w, http.StatusNotFound,
-			fmt.Sprintf("pull request %s/%s#%d not found", prErr.Owner, prErr.Repo, prErr.Number))
+			fmt.Sprintf("pull request %s#%d not found", prErr.Repo, prErr.Number))
 		return
 	}
 	logger.ErrorContext(ctx, "deploy failed",

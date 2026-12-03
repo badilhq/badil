@@ -37,7 +37,7 @@ import (
 // After each pushed commit, the fake records from its subject and body the
 // last service deployed (capturedSlug, capturedService and capturedInputs,
 // read back from the pushed file), the last preview a PR left (teardownSlug,
-// teardownOwner, teardownRepo, teardownNumber) and the previews synced.
+// teardownRepo, teardownNumber) and the previews synced.
 type fakeGitops struct {
 	githubtest.URLs
 
@@ -60,17 +60,16 @@ type fakeGitops struct {
 	// afterGetPreview, when set, runs after each GetPreview.
 	afterGetPreview func()
 
-	// openPRs is what ListOpenPullRequests returns, by owner/repo.
+	// openPRs is what ListOpenPullRequests returns, by repository path.
 	openPRs map[string][]forge.PullRequest
 	// afterList, when set, runs after each ListOpenPullRequests.
 	afterList func()
 
-	// pr is what GetPullRequest returns, unless prErr is set. prOwner,
-	// prRepo and prNumber are the arguments of its last call.
+	// pr is what GetPullRequest returns, unless prErr is set. prRepo and
+	// prNumber are the arguments of its last call.
 	pr       *forge.PullRequest
 	prErr    error
 	prCalls  int
-	prOwner  string
 	prRepo   string
 	prNumber int
 
@@ -108,13 +107,12 @@ type fakeGitops struct {
 	capturedSummary  string
 
 	teardownSlug   string
-	teardownOwner  string
 	teardownRepo   string
 	teardownNumber int
 	upserts        []struct {
-		owner, repo string
-		number      int
-		body        string
+		repo   string
+		number int
+		body   string
 	}
 }
 
@@ -154,8 +152,8 @@ func (f *fakeGitops) FetchServiceCatalog(_ context.Context) (*catalog.Catalog, e
 	return catalog.Parse([]byte(f.badil()))
 }
 
-// prRef matches the owner/repo#number a commit subject names.
-var prRef = regexp.MustCompile(`([^\s/]+)/([^\s/#]+)#(\d+)`)
+// prRef matches the <repository path>#number a commit subject names.
+var prRef = regexp.MustCompile(`([^\s#]+/[^\s#]+)#(\d+)`)
 
 func (f *fakeGitops) Apply(ctx context.Context, op lifecycle.Op) (lifecycle.Result, error) {
 	if f.started != nil {
@@ -196,8 +194,8 @@ func (f *fakeGitops) record(c storetest.Commit) {
 		case strings.HasPrefix(change, "unpin "), change == "delete":
 			f.teardownSlug = slug
 			if m := prRef.FindStringSubmatch(c.Subject()); m != nil {
-				f.teardownOwner, f.teardownRepo = m[1], m[2]
-				f.teardownNumber, _ = strconv.Atoi(m[3])
+				f.teardownRepo = m[1]
+				f.teardownNumber, _ = strconv.Atoi(m[2])
 			}
 		case change == "sync":
 			f.syncMu.Lock()
@@ -235,7 +233,7 @@ func (f *fakeGitops) FanOutPRComments(_ context.Context, _ preview.Values, body 
 
 // LabelledBy answers that labeller, octocat when empty, added the last of
 // labels.
-func (f *fakeGitops) LabelledBy(_ context.Context, _, _ string, _ int, labels []string) (string, string, bool, error) {
+func (f *fakeGitops) LabelledBy(_ context.Context, _ string, _ int, labels []string) (string, string, bool, error) {
 	if len(labels) == 0 {
 		return "", "", false, nil
 	}
@@ -243,37 +241,37 @@ func (f *fakeGitops) LabelledBy(_ context.Context, _, _ string, _ int, labels []
 }
 
 // CanWrite answers that every login outside noWrite has write access.
-func (f *fakeGitops) CanWrite(_ context.Context, _, _, login string) (bool, error) {
+func (f *fakeGitops) CanWrite(_ context.Context, _, login string) (bool, error) {
 	return !f.noWrite[login], nil
 }
 
-func (f *fakeGitops) UpsertComment(_ context.Context, owner, repo string, prNumber int, body string) error {
+func (f *fakeGitops) UpsertComment(_ context.Context, repo string, prNumber int, body string) error {
 	f.upserts = append(f.upserts, struct {
-		owner, repo string
-		number      int
-		body        string
-	}{owner, repo, prNumber, body})
+		repo   string
+		number int
+		body   string
+	}{repo, prNumber, body})
 	return nil
 }
 
-func (f *fakeGitops) GetPullRequest(_ context.Context, owner, repo string, number int) (*forge.PullRequest, error) {
+func (f *fakeGitops) GetPullRequest(_ context.Context, repo string, number int) (*forge.PullRequest, error) {
 	f.prCalls++
-	f.prOwner, f.prRepo, f.prNumber = owner, repo, number
+	f.prRepo, f.prNumber = repo, number
 	if f.prErr != nil {
 		return nil, f.prErr
 	}
 	return f.pr, nil
 }
 
-func (f *fakeGitops) ListChangedFiles(context.Context, string, string, int) ([]forge.ChangedFile, error) {
+func (f *fakeGitops) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
 	return nil, nil
 }
 
-func (f *fakeGitops) ListOpenPullRequests(_ context.Context, owner, repo string) ([]forge.PullRequest, error) {
+func (f *fakeGitops) ListOpenPullRequests(_ context.Context, repo string) ([]forge.PullRequest, error) {
 	if f.afterList != nil {
 		defer f.afterList()
 	}
-	return f.openPRs[owner+"/"+repo], nil
+	return f.openPRs[repo], nil
 }
 
 func (f *fakeGitops) FetchServiceCatalogSHA(ctx context.Context) (*catalog.Catalog, string, error) {

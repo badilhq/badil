@@ -74,7 +74,7 @@ func (g *teardownGitHub) run(
 func runTeardown(t *testing.T, g *teardownGitHub) (*lifecycle.TeardownResult, error) {
 	t.Helper()
 	return g.run(t, func(tree lifecycle.Tree) (*lifecycle.TeardownResult, error) {
-		return lifecycle.TeardownPreview(tree, githubtest.Forge.ParsePRURL, "feature-x", "acme", "backend-1", 42)
+		return lifecycle.TeardownPreview(tree, githubtest.Forge.ParsePRURL, "feature-x", "acme/backend-1", 42)
 	})
 }
 
@@ -297,7 +297,7 @@ dependencies:
 func TestTeardown_DropsPartsOnlyThePRNeeded(t *testing.T) {
 	g := &teardownGitHub{gets: []string{frontAndPayments}, badil: needsBadil}
 	result, err := g.run(t, func(tree lifecycle.Tree) (*lifecycle.TeardownResult, error) {
-		return lifecycle.TeardownPreview(tree, githubtest.Forge.ParsePRURL, "feature-x", "acme", "payments", 42)
+		return lifecycle.TeardownPreview(tree, githubtest.Forge.ParsePRURL, "feature-x", "acme/payments", 42)
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -494,8 +494,7 @@ func runUnpin(t *testing.T, g *teardownGitHub, services ...string) (*lifecycle.T
 			tree,
 			githubtest.Forge.ParsePRURL,
 			"feature-x",
-			"acme",
-			"backend-1",
+			"acme/backend-1",
 			42,
 			services,
 		)

@@ -26,16 +26,16 @@ func DeployPreview(
 
 // TeardownPreview exports teardownPreview to the external tests.
 func TeardownPreview(
-	tree Tree, parsePR preview.PRURLParser, slug, owner, repo string, prNumber int,
+	tree Tree, parsePR preview.PRURLParser, slug, repo string, prNumber int,
 ) (*TeardownResult, error) {
-	return teardownPreview(tree, parsePR, slug, owner, repo, prNumber)
+	return teardownPreview(tree, parsePR, slug, repo, prNumber)
 }
 
 // UnpinPreviewServices exports unpinPreviewServices to the external tests.
 func UnpinPreviewServices(
-	tree Tree, parsePR preview.PRURLParser, slug, owner, repo string, prNumber int, services []string,
+	tree Tree, parsePR preview.PRURLParser, slug, repo string, prNumber int, services []string,
 ) (*TeardownResult, error) {
-	return unpinPreviewServices(tree, parsePR, slug, owner, repo, prNumber, services)
+	return unpinPreviewServices(tree, parsePR, slug, repo, prNumber, services)
 }
 
 // SyncPreview exports syncPreview to the external tests.

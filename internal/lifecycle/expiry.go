@@ -33,7 +33,7 @@ func clearExpiry(ctx context.Context, e ExpiryStore, t Target) {
 	}
 	if err := e.Clear(ctx, PRKey(t)); err != nil {
 		slog.WarnContext(ctx, "expiry clear failed",
-			slog.String("repo", t.FullName),
+			slog.String("repo", t.Repo),
 			slog.Int("pr_number", t.Number),
 			slog.String("err", err.Error()),
 		)
@@ -58,7 +58,7 @@ func markExpired(
 		}
 		if err := e.Mark(ctx, PRKey(t), pr.URL, pr.HeadSHA, at); err != nil {
 			slog.WarnContext(ctx, "expiry mark failed",
-				slog.String("repo", t.FullName),
+				slog.String("repo", t.Repo),
 				slog.Int("pr_number", t.Number),
 				slog.String("err", err.Error()),
 			)

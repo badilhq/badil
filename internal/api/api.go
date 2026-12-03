@@ -63,8 +63,8 @@ type PinnedJSON struct {
 	Author string `json:"author"`
 }
 
-// PRJSON is a pull request: owner/repo, number and URL, from the pr-url of
-// the entry.
+// PRJSON is a pull request: its repository path, number and URL, from the
+// pr-url of the entry.
 type PRJSON struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`

@@ -56,14 +56,14 @@ func (a *App) OnComment(ctx context.Context, e forge.CommentEvent) {
 	}
 	a.RunJob(ctx, func(rec any) {
 		slog.ErrorContext(ctx, "pr command panicked",
-			slog.String("repo", e.FullName),
+			slog.String("repo", e.Repo),
 			slog.Int("pr_number", e.Number),
 			slog.String("command", redeployName),
 			slog.String("commenter", e.Commenter),
 			slog.Any("panic", rec),
 		)
 	}, func(jctx context.Context) {
-		ok, err := a.forge.CanWrite(jctx, e.Owner, e.Repo, e.Commenter)
+		ok, err := a.forge.CanWrite(jctx, e.Repo, e.Commenter)
 		switch {
 		case err != nil:
 			a.logCommand(jctx, slog.LevelError, e, commandFailed, slog.String("error", err.Error()))
@@ -81,7 +81,7 @@ func (a *App) OnComment(ctx context.Context, e forge.CommentEvent) {
 // command.
 func redeployEvent(e forge.CommentEvent) lifecycle.Event {
 	return lifecycle.Event{
-		Target: lifecycle.Target{Owner: e.Owner, Repo: e.Repo, FullName: e.FullName, Number: e.Number},
+		Target: lifecycle.Target{Repo: e.Repo, Number: e.Number},
 		Action: redeployName,
 		Force:  true,
 	}
@@ -93,7 +93,7 @@ func (a *App) logCommand(
 	ctx context.Context, level slog.Level, e forge.CommentEvent, result string, extra ...slog.Attr,
 ) {
 	attrs := append([]slog.Attr{
-		slog.String("repo", e.FullName),
+		slog.String("repo", e.Repo),
 		slog.Int("pr_number", e.Number),
 		slog.String("command", redeployName),
 		slog.String("commenter", e.Commenter),
@@ -107,7 +107,7 @@ func (a *App) logCommand(
 // repo's default branch that did not delete it, once the store is told to
 // check the remote on its next read. Any other push is ignored.
 func (a *App) OnPush(ctx context.Context, e forge.PushEvent) {
-	repo := e.FullName
+	repo := e.Repo
 	reason := ""
 	switch {
 	case !strings.EqualFold(repo, a.store.FullName()):

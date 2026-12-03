@@ -19,16 +19,14 @@ const ReconcileTimeout = 20 * time.Second
 // prTarget builds the Target of a pull_request event, without its slug.
 func prTarget(e forge.PullRequestEvent) lifecycle.Target {
 	return lifecycle.Target{
-		Owner:    e.Owner,
-		Repo:     e.Repo,
-		FullName: e.FullName,
-		Number:   e.Number,
+		Repo:   e.Repo,
+		Number: e.Number,
 	}
 }
 
 // missingPRFields reports whether t lacks the fields needed to find its PR.
 func missingPRFields(t lifecycle.Target) bool {
-	return t.Owner == "" || t.Repo == "" || t.Number == 0
+	return t.Repo == "" || t.Number == 0
 }
 
 // RunJob runs job in the background, so the webhook is answered within
@@ -69,7 +67,7 @@ func (a *App) startReconcile(ctx context.Context, e forge.PullRequestEvent) {
 	}
 	if missingPRFields(ev.Target) {
 		slog.InfoContext(ctx, "preview reconcile skipped",
-			slog.String("repo", ev.FullName),
+			slog.String("repo", ev.Repo),
 			slog.Int("pr_number", ev.Number),
 			slog.String("action", ev.Action),
 			slog.String("reason", "missing pr fields"),
@@ -88,7 +86,7 @@ func (a *App) startReconcile(ctx context.Context, e forge.PullRequestEvent) {
 func (a *App) QueueReconcile(ctx context.Context, ev lifecycle.Event, done func(lifecycle.ReconcileResult)) {
 	a.RunJob(ctx, func(rec any) {
 		slog.ErrorContext(ctx, "preview reconcile panicked",
-			slog.String("repo", ev.FullName),
+			slog.String("repo", ev.Repo),
 			slog.Int("pr_number", ev.Number),
 			slog.String("action", ev.Action),
 			slog.Any("panic", rec),
@@ -129,7 +127,7 @@ func (a *App) startClosed(ctx context.Context, ev lifecycle.Event) {
 	if reason != "" {
 		slog.InfoContext(ctx, "preview teardown skipped",
 			slog.String("slug", slug),
-			slog.String("repo", ev.FullName),
+			slog.String("repo", ev.Repo),
 			slog.Int("pr_number", ev.Number),
 			slog.String("reason", reason),
 		)
@@ -139,7 +137,7 @@ func (a *App) startClosed(ctx context.Context, ev lifecycle.Event) {
 	a.RunJob(ctx, func(rec any) {
 		slog.ErrorContext(ctx, "preview teardown panicked",
 			slog.String("slug", slug),
-			slog.String("repo", ev.FullName),
+			slog.String("repo", ev.Repo),
 			slog.Int("pr_number", ev.Number),
 			slog.Any("panic", rec),
 		)

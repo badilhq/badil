@@ -75,10 +75,14 @@ func classifyHTTPError(resp *gh.Response, err error) error {
 	return err
 }
 
-// GetPullRequest reads owner/repo#number. Lookup failures (including 404 and
-// 403) are returned as errors.
-func (f *Forge) GetPullRequest(ctx context.Context, owner, repo string, number int) (*forge.PullRequest, error) {
-	pr, resp, err := f.gh.PullRequests.Get(ctx, owner, repo, number)
+// GetPullRequest reads repo#number. Lookup failures (including 404 and 403)
+// are returned as errors; a repo that is not owner/repo is forge.ErrNotFound.
+func (f *Forge) GetPullRequest(ctx context.Context, repo string, number int) (*forge.PullRequest, error) {
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return nil, errNoRepo(repo)
+	}
+	pr, resp, err := f.gh.PullRequests.Get(ctx, owner, name, number)
 	if err != nil {
 		return nil, classifyHTTPError(resp, err)
 	}
@@ -86,14 +90,19 @@ func (f *Forge) GetPullRequest(ctx context.Context, owner, repo string, number i
 	return &out, nil
 }
 
-// ListOpenPullRequests lists the open pull requests of owner/repo, reading
-// every page (100 each). Their ChangedFiles is 0: a listed pull request has
-// no changed_files. A failure on any page is returned as an error.
-func (f *Forge) ListOpenPullRequests(ctx context.Context, owner, repo string) ([]forge.PullRequest, error) {
+// ListOpenPullRequests lists the open pull requests of repo, reading every
+// page (100 each). Their ChangedFiles is 0: a listed pull request has no
+// changed_files. A failure on any page is returned as an error; a repo that
+// is not owner/repo is forge.ErrNotFound.
+func (f *Forge) ListOpenPullRequests(ctx context.Context, repo string) ([]forge.PullRequest, error) {
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return nil, errNoRepo(repo)
+	}
 	opts := &gh.PullRequestListOptions{State: stateOpen, ListOptions: gh.ListOptions{PerPage: perPage}}
 	var prs []forge.PullRequest
 	for {
-		page, resp, err := f.gh.PullRequests.List(ctx, owner, repo, opts)
+		page, resp, err := f.gh.PullRequests.List(ctx, owner, name, opts)
 		if err != nil {
 			return nil, classifyHTTPError(resp, err)
 		}
@@ -116,21 +125,26 @@ func pullRequest(pr *gh.PullRequest) forge.PullRequest {
 		Author:       pr.GetUser().GetLogin(),
 		URL:          pr.GetHTMLURL(),
 		Labels:       labelNames(pr.Labels),
-		FullName:     pr.GetBase().GetRepo().GetFullName(),
-		HeadFullName: pr.GetHead().GetRepo().GetFullName(),
+		Repo:         pr.GetBase().GetRepo().GetFullName(),
+		HeadRepo:     pr.GetHead().GetRepo().GetFullName(),
 		Number:       pr.GetNumber(),
 		ChangedFiles: pr.GetChangedFiles(),
 	}
 }
 
-// ListChangedFiles lists the files owner/repo#number changes, reading every
-// page (100 files each). GitHub lists at most forge.MaxListedFiles. A failure
-// on any page is returned as an error.
-func (f *Forge) ListChangedFiles(ctx context.Context, owner, repo string, number int) ([]forge.ChangedFile, error) {
+// ListChangedFiles lists the files repo#number changes, reading every page
+// (100 files each). GitHub lists at most forge.MaxListedFiles. A failure on
+// any page is returned as an error; a repo that is not owner/repo is
+// forge.ErrNotFound.
+func (f *Forge) ListChangedFiles(ctx context.Context, repo string, number int) ([]forge.ChangedFile, error) {
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return nil, errNoRepo(repo)
+	}
 	opts := &gh.ListOptions{PerPage: perPage}
 	var files []forge.ChangedFile
 	for {
-		page, resp, err := f.gh.PullRequests.ListFiles(ctx, owner, repo, number, opts)
+		page, resp, err := f.gh.PullRequests.ListFiles(ctx, owner, name, number, opts)
 		if err != nil {
 			return nil, classifyHTTPError(resp, err)
 		}
@@ -147,14 +161,19 @@ func (f *Forge) ListChangedFiles(ctx context.Context, owner, repo string, number
 	}
 }
 
-// UpsertComment posts body as badil's comment on owner/repo#number, prefixed
-// with prCommentMarker: the existing marked comment, searched across every
-// page, is updated, or a new one is created.
-func (f *Forge) UpsertComment(ctx context.Context, owner, repo string, number int, body string) error {
+// UpsertComment posts body as badil's comment on repo#number, prefixed with
+// prCommentMarker: the existing marked comment, searched across every page,
+// is updated, or a new one is created. A repo that is not owner/repo is
+// forge.ErrNotFound.
+func (f *Forge) UpsertComment(ctx context.Context, repo string, number int, body string) error {
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return errNoRepo(repo)
+	}
 	body = prCommentMarker + "\n" + body
 	opts := &gh.IssueListCommentsOptions{ListOptions: gh.ListOptions{PerPage: perPage}}
 	for {
-		comments, resp, err := f.gh.Issues.ListComments(ctx, owner, repo, number, opts)
+		comments, resp, err := f.gh.Issues.ListComments(ctx, owner, name, number, opts)
 		if err != nil {
 			return classifyHTTPError(resp, err)
 		}
@@ -165,7 +184,7 @@ func (f *Forge) UpsertComment(ctx context.Context, owner, repo string, number in
 			_, editResp, editErr := f.gh.Issues.EditComment(
 				ctx,
 				owner,
-				repo,
+				name,
 				comment.GetID(),
 				&gh.IssueComment{Body: gh.Ptr(body)},
 			)
@@ -182,7 +201,7 @@ func (f *Forge) UpsertComment(ctx context.Context, owner, repo string, number in
 	_, createResp, createErr := f.gh.Issues.CreateComment(
 		ctx,
 		owner,
-		repo,
+		name,
 		number,
 		&gh.IssueComment{Body: gh.Ptr(body)},
 	)
@@ -195,19 +214,23 @@ func (f *Forge) UpsertComment(ctx context.Context, owner, repo string, number in
 // labeledEvent is the issue event of an added label.
 const labeledEvent = "labeled"
 
-// LabelledBy returns who last added one of labels to owner/repo#number: the
-// actor and label name of the last labeled event, in listing order (oldest
-// first), whose label name equals one of labels, reading every page (100
-// events each). The bool is false when there is none. A failure on any page
-// is returned as an error.
+// LabelledBy returns who last added one of labels to repo#number: the actor
+// and label name of the last labeled event, in listing order (oldest first),
+// whose label name equals one of labels, reading every page (100 events
+// each). The bool is false when there is none. A failure on any page is
+// returned as an error; a repo that is not owner/repo is forge.ErrNotFound.
 func (f *Forge) LabelledBy(
-	ctx context.Context, owner, repo string, number int, labels []string,
+	ctx context.Context, repo string, number int, labels []string,
 ) (string, string, bool, error) {
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return "", "", false, errNoRepo(repo)
+	}
 	opts := &gh.ListOptions{PerPage: perPage}
 	var login, label string
 	found := false
 	for {
-		events, resp, err := f.gh.Issues.ListIssueEvents(ctx, owner, repo, number, opts)
+		events, resp, err := f.gh.Issues.ListIssueEvents(ctx, owner, name, number, opts)
 		if err != nil {
 			return "", "", false, classifyHTTPError(resp, err)
 		}
@@ -224,12 +247,16 @@ func (f *Forge) LabelledBy(
 	}
 }
 
-// CanWrite reports whether login has write access to owner/repo: the
+// CanWrite reports whether login has write access to repo: the
 // user.permissions.push of its permission, true for the write, maintain and
-// admin roles. A 404 (a login that is not a user) is no write access and no
-// error.
-func (f *Forge) CanWrite(ctx context.Context, owner, repo, login string) (bool, error) {
-	perm, resp, err := f.gh.Repositories.GetPermissionLevel(ctx, owner, repo, login)
+// admin roles. A 404 (a login that is not a user) and a repo that is not
+// owner/repo are no write access and no error.
+func (f *Forge) CanWrite(ctx context.Context, repo, login string) (bool, error) {
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return false, nil
+	}
+	perm, resp, err := f.gh.Repositories.GetPermissionLevel(ctx, owner, name, login)
 	if err != nil {
 		err = classifyHTTPError(resp, err)
 		if errors.Is(err, forge.ErrNotFound) {
@@ -238,6 +265,27 @@ func (f *Forge) CanWrite(ctx context.Context, owner, repo, login string) (bool, 
 		return false, err
 	}
 	return perm.GetUser().GetPermissions()["push"], nil
+}
+
+// splitRepo splits repo, a GitHub repository path, into its owner and name.
+// ok is false for a path that is not two non-empty segments: it names no
+// GitHub repository.
+func splitRepo(repo string) (string, string, bool) {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return "", "", false
+	}
+	return owner, name, true
+}
+
+// errNoRepo is the forge.ErrNotFound of repo, a path splitRepo rejects.
+func errNoRepo(repo string) error {
+	return fmt.Errorf("%w: repository %q is not owner/repo", forge.ErrNotFound, repo)
+}
+
+// CommitURL returns <web URL>/<repo>/commit/<sha>.
+func (f *Forge) CommitURL(repo, sha string) string {
+	return f.webURL + "/" + repo + "/commit/" + sha
 }
 
 // labelNames returns the names of labels.

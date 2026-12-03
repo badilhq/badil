@@ -48,8 +48,8 @@ func (_m *MockForge) EXPECT() *MockForge_Expecter {
 }
 
 // CanWrite provides a mock function for the type MockForge
-func (_mock *MockForge) CanWrite(ctx context.Context, owner string, repo string, login string) (bool, error) {
-	ret := _mock.Called(ctx, owner, repo, login)
+func (_mock *MockForge) CanWrite(ctx context.Context, repo string, login string) (bool, error) {
+	ret := _mock.Called(ctx, repo, login)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CanWrite")
@@ -57,16 +57,16 @@ func (_mock *MockForge) CanWrite(ctx context.Context, owner string, repo string,
 
 	var r0 bool
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (bool, error)); ok {
-		return returnFunc(ctx, owner, repo, login)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (bool, error)); ok {
+		return returnFunc(ctx, repo, login)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) bool); ok {
-		r0 = returnFunc(ctx, owner, repo, login)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) bool); ok {
+		r0 = returnFunc(ctx, repo, login)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = returnFunc(ctx, owner, repo, login)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, repo, login)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -80,14 +80,13 @@ type MockForge_CanWrite_Call struct {
 
 // CanWrite is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner string
 //   - repo string
 //   - login string
-func (_e *MockForge_Expecter) CanWrite(ctx any, owner any, repo any, login any) *MockForge_CanWrite_Call {
-	return &MockForge_CanWrite_Call{Call: _e.mock.On("CanWrite", ctx, owner, repo, login)}
+func (_e *MockForge_Expecter) CanWrite(ctx any, repo any, login any) *MockForge_CanWrite_Call {
+	return &MockForge_CanWrite_Call{Call: _e.mock.On("CanWrite", ctx, repo, login)}
 }
 
-func (_c *MockForge_CanWrite_Call) Run(run func(ctx context.Context, owner string, repo string, login string)) *MockForge_CanWrite_Call {
+func (_c *MockForge_CanWrite_Call) Run(run func(ctx context.Context, repo string, login string)) *MockForge_CanWrite_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -101,15 +100,10 @@ func (_c *MockForge_CanWrite_Call) Run(run func(ctx context.Context, owner strin
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 string
-		if args[3] != nil {
-			arg3 = args[3].(string)
-		}
 		run(
 			arg0,
 			arg1,
 			arg2,
-			arg3,
 		)
 	})
 	return _c
@@ -120,14 +114,71 @@ func (_c *MockForge_CanWrite_Call) Return(b bool, err error) *MockForge_CanWrite
 	return _c
 }
 
-func (_c *MockForge_CanWrite_Call) RunAndReturn(run func(ctx context.Context, owner string, repo string, login string) (bool, error)) *MockForge_CanWrite_Call {
+func (_c *MockForge_CanWrite_Call) RunAndReturn(run func(ctx context.Context, repo string, login string) (bool, error)) *MockForge_CanWrite_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CommitURL provides a mock function for the type MockForge
+func (_mock *MockForge) CommitURL(repo string, sha string) string {
+	ret := _mock.Called(repo, sha)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CommitURL")
+	}
+
+	var r0 string
+	if returnFunc, ok := ret.Get(0).(func(string, string) string); ok {
+		r0 = returnFunc(repo, sha)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	return r0
+}
+
+// MockForge_CommitURL_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CommitURL'
+type MockForge_CommitURL_Call struct {
+	*mock.Call
+}
+
+// CommitURL is a helper method to define mock.On call
+//   - repo string
+//   - sha string
+func (_e *MockForge_Expecter) CommitURL(repo any, sha any) *MockForge_CommitURL_Call {
+	return &MockForge_CommitURL_Call{Call: _e.mock.On("CommitURL", repo, sha)}
+}
+
+func (_c *MockForge_CommitURL_Call) Run(run func(repo string, sha string)) *MockForge_CommitURL_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockForge_CommitURL_Call) Return(s string) *MockForge_CommitURL_Call {
+	_c.Call.Return(s)
+	return _c
+}
+
+func (_c *MockForge_CommitURL_Call) RunAndReturn(run func(repo string, sha string) string) *MockForge_CommitURL_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // GetPullRequest provides a mock function for the type MockForge
-func (_mock *MockForge) GetPullRequest(ctx context.Context, owner string, repo string, number int) (*forge.PullRequest, error) {
-	ret := _mock.Called(ctx, owner, repo, number)
+func (_mock *MockForge) GetPullRequest(ctx context.Context, repo string, number int) (*forge.PullRequest, error) {
+	ret := _mock.Called(ctx, repo, number)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetPullRequest")
@@ -135,18 +186,18 @@ func (_mock *MockForge) GetPullRequest(ctx context.Context, owner string, repo s
 
 	var r0 *forge.PullRequest
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int) (*forge.PullRequest, error)); ok {
-		return returnFunc(ctx, owner, repo, number)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int) (*forge.PullRequest, error)); ok {
+		return returnFunc(ctx, repo, number)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int) *forge.PullRequest); ok {
-		r0 = returnFunc(ctx, owner, repo, number)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int) *forge.PullRequest); ok {
+		r0 = returnFunc(ctx, repo, number)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*forge.PullRequest)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, int) error); ok {
-		r1 = returnFunc(ctx, owner, repo, number)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, int) error); ok {
+		r1 = returnFunc(ctx, repo, number)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -160,14 +211,13 @@ type MockForge_GetPullRequest_Call struct {
 
 // GetPullRequest is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner string
 //   - repo string
 //   - number int
-func (_e *MockForge_Expecter) GetPullRequest(ctx any, owner any, repo any, number any) *MockForge_GetPullRequest_Call {
-	return &MockForge_GetPullRequest_Call{Call: _e.mock.On("GetPullRequest", ctx, owner, repo, number)}
+func (_e *MockForge_Expecter) GetPullRequest(ctx any, repo any, number any) *MockForge_GetPullRequest_Call {
+	return &MockForge_GetPullRequest_Call{Call: _e.mock.On("GetPullRequest", ctx, repo, number)}
 }
 
-func (_c *MockForge_GetPullRequest_Call) Run(run func(ctx context.Context, owner string, repo string, number int)) *MockForge_GetPullRequest_Call {
+func (_c *MockForge_GetPullRequest_Call) Run(run func(ctx context.Context, repo string, number int)) *MockForge_GetPullRequest_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -177,19 +227,14 @@ func (_c *MockForge_GetPullRequest_Call) Run(run func(ctx context.Context, owner
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 string
+		var arg2 int
 		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		var arg3 int
-		if args[3] != nil {
-			arg3 = args[3].(int)
+			arg2 = args[2].(int)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
-			arg3,
 		)
 	})
 	return _c
@@ -200,14 +245,14 @@ func (_c *MockForge_GetPullRequest_Call) Return(pullRequest *forge.PullRequest, 
 	return _c
 }
 
-func (_c *MockForge_GetPullRequest_Call) RunAndReturn(run func(ctx context.Context, owner string, repo string, number int) (*forge.PullRequest, error)) *MockForge_GetPullRequest_Call {
+func (_c *MockForge_GetPullRequest_Call) RunAndReturn(run func(ctx context.Context, repo string, number int) (*forge.PullRequest, error)) *MockForge_GetPullRequest_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // LabelledBy provides a mock function for the type MockForge
-func (_mock *MockForge) LabelledBy(ctx context.Context, owner string, repo string, number int, labels []string) (string, string, bool, error) {
-	ret := _mock.Called(ctx, owner, repo, number, labels)
+func (_mock *MockForge) LabelledBy(ctx context.Context, repo string, number int, labels []string) (string, string, bool, error) {
+	ret := _mock.Called(ctx, repo, number, labels)
 
 	if len(ret) == 0 {
 		panic("no return value specified for LabelledBy")
@@ -217,26 +262,26 @@ func (_mock *MockForge) LabelledBy(ctx context.Context, owner string, repo strin
 	var r1 string
 	var r2 bool
 	var r3 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int, []string) (string, string, bool, error)); ok {
-		return returnFunc(ctx, owner, repo, number, labels)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int, []string) (string, string, bool, error)); ok {
+		return returnFunc(ctx, repo, number, labels)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int, []string) string); ok {
-		r0 = returnFunc(ctx, owner, repo, number, labels)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int, []string) string); ok {
+		r0 = returnFunc(ctx, repo, number, labels)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, int, []string) string); ok {
-		r1 = returnFunc(ctx, owner, repo, number, labels)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, int, []string) string); ok {
+		r1 = returnFunc(ctx, repo, number, labels)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, int, []string) bool); ok {
-		r2 = returnFunc(ctx, owner, repo, number, labels)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, int, []string) bool); ok {
+		r2 = returnFunc(ctx, repo, number, labels)
 	} else {
 		r2 = ret.Get(2).(bool)
 	}
-	if returnFunc, ok := ret.Get(3).(func(context.Context, string, string, int, []string) error); ok {
-		r3 = returnFunc(ctx, owner, repo, number, labels)
+	if returnFunc, ok := ret.Get(3).(func(context.Context, string, int, []string) error); ok {
+		r3 = returnFunc(ctx, repo, number, labels)
 	} else {
 		r3 = ret.Error(3)
 	}
@@ -250,15 +295,14 @@ type MockForge_LabelledBy_Call struct {
 
 // LabelledBy is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner string
 //   - repo string
 //   - number int
 //   - labels []string
-func (_e *MockForge_Expecter) LabelledBy(ctx any, owner any, repo any, number any, labels any) *MockForge_LabelledBy_Call {
-	return &MockForge_LabelledBy_Call{Call: _e.mock.On("LabelledBy", ctx, owner, repo, number, labels)}
+func (_e *MockForge_Expecter) LabelledBy(ctx any, repo any, number any, labels any) *MockForge_LabelledBy_Call {
+	return &MockForge_LabelledBy_Call{Call: _e.mock.On("LabelledBy", ctx, repo, number, labels)}
 }
 
-func (_c *MockForge_LabelledBy_Call) Run(run func(ctx context.Context, owner string, repo string, number int, labels []string)) *MockForge_LabelledBy_Call {
+func (_c *MockForge_LabelledBy_Call) Run(run func(ctx context.Context, repo string, number int, labels []string)) *MockForge_LabelledBy_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -268,24 +312,19 @@ func (_c *MockForge_LabelledBy_Call) Run(run func(ctx context.Context, owner str
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 string
+		var arg2 int
 		if args[2] != nil {
-			arg2 = args[2].(string)
+			arg2 = args[2].(int)
 		}
-		var arg3 int
+		var arg3 []string
 		if args[3] != nil {
-			arg3 = args[3].(int)
-		}
-		var arg4 []string
-		if args[4] != nil {
-			arg4 = args[4].([]string)
+			arg3 = args[3].([]string)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
-			arg4,
 		)
 	})
 	return _c
@@ -296,14 +335,14 @@ func (_c *MockForge_LabelledBy_Call) Return(s string, s1 string, b bool, err err
 	return _c
 }
 
-func (_c *MockForge_LabelledBy_Call) RunAndReturn(run func(ctx context.Context, owner string, repo string, number int, labels []string) (string, string, bool, error)) *MockForge_LabelledBy_Call {
+func (_c *MockForge_LabelledBy_Call) RunAndReturn(run func(ctx context.Context, repo string, number int, labels []string) (string, string, bool, error)) *MockForge_LabelledBy_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // ListChangedFiles provides a mock function for the type MockForge
-func (_mock *MockForge) ListChangedFiles(ctx context.Context, owner string, repo string, number int) ([]forge.ChangedFile, error) {
-	ret := _mock.Called(ctx, owner, repo, number)
+func (_mock *MockForge) ListChangedFiles(ctx context.Context, repo string, number int) ([]forge.ChangedFile, error) {
+	ret := _mock.Called(ctx, repo, number)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListChangedFiles")
@@ -311,18 +350,18 @@ func (_mock *MockForge) ListChangedFiles(ctx context.Context, owner string, repo
 
 	var r0 []forge.ChangedFile
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int) ([]forge.ChangedFile, error)); ok {
-		return returnFunc(ctx, owner, repo, number)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int) ([]forge.ChangedFile, error)); ok {
+		return returnFunc(ctx, repo, number)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int) []forge.ChangedFile); ok {
-		r0 = returnFunc(ctx, owner, repo, number)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int) []forge.ChangedFile); ok {
+		r0 = returnFunc(ctx, repo, number)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]forge.ChangedFile)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, int) error); ok {
-		r1 = returnFunc(ctx, owner, repo, number)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, int) error); ok {
+		r1 = returnFunc(ctx, repo, number)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -336,14 +375,13 @@ type MockForge_ListChangedFiles_Call struct {
 
 // ListChangedFiles is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner string
 //   - repo string
 //   - number int
-func (_e *MockForge_Expecter) ListChangedFiles(ctx any, owner any, repo any, number any) *MockForge_ListChangedFiles_Call {
-	return &MockForge_ListChangedFiles_Call{Call: _e.mock.On("ListChangedFiles", ctx, owner, repo, number)}
+func (_e *MockForge_Expecter) ListChangedFiles(ctx any, repo any, number any) *MockForge_ListChangedFiles_Call {
+	return &MockForge_ListChangedFiles_Call{Call: _e.mock.On("ListChangedFiles", ctx, repo, number)}
 }
 
-func (_c *MockForge_ListChangedFiles_Call) Run(run func(ctx context.Context, owner string, repo string, number int)) *MockForge_ListChangedFiles_Call {
+func (_c *MockForge_ListChangedFiles_Call) Run(run func(ctx context.Context, repo string, number int)) *MockForge_ListChangedFiles_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -353,19 +391,14 @@ func (_c *MockForge_ListChangedFiles_Call) Run(run func(ctx context.Context, own
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 string
+		var arg2 int
 		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		var arg3 int
-		if args[3] != nil {
-			arg3 = args[3].(int)
+			arg2 = args[2].(int)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
-			arg3,
 		)
 	})
 	return _c
@@ -376,14 +409,14 @@ func (_c *MockForge_ListChangedFiles_Call) Return(changedFiles []forge.ChangedFi
 	return _c
 }
 
-func (_c *MockForge_ListChangedFiles_Call) RunAndReturn(run func(ctx context.Context, owner string, repo string, number int) ([]forge.ChangedFile, error)) *MockForge_ListChangedFiles_Call {
+func (_c *MockForge_ListChangedFiles_Call) RunAndReturn(run func(ctx context.Context, repo string, number int) ([]forge.ChangedFile, error)) *MockForge_ListChangedFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // ListOpenPullRequests provides a mock function for the type MockForge
-func (_mock *MockForge) ListOpenPullRequests(ctx context.Context, owner string, repo string) ([]forge.PullRequest, error) {
-	ret := _mock.Called(ctx, owner, repo)
+func (_mock *MockForge) ListOpenPullRequests(ctx context.Context, repo string) ([]forge.PullRequest, error) {
+	ret := _mock.Called(ctx, repo)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListOpenPullRequests")
@@ -391,18 +424,18 @@ func (_mock *MockForge) ListOpenPullRequests(ctx context.Context, owner string, 
 
 	var r0 []forge.PullRequest
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]forge.PullRequest, error)); ok {
-		return returnFunc(ctx, owner, repo)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]forge.PullRequest, error)); ok {
+		return returnFunc(ctx, repo)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []forge.PullRequest); ok {
-		r0 = returnFunc(ctx, owner, repo)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []forge.PullRequest); ok {
+		r0 = returnFunc(ctx, repo)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]forge.PullRequest)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = returnFunc(ctx, owner, repo)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, repo)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -416,13 +449,12 @@ type MockForge_ListOpenPullRequests_Call struct {
 
 // ListOpenPullRequests is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner string
 //   - repo string
-func (_e *MockForge_Expecter) ListOpenPullRequests(ctx any, owner any, repo any) *MockForge_ListOpenPullRequests_Call {
-	return &MockForge_ListOpenPullRequests_Call{Call: _e.mock.On("ListOpenPullRequests", ctx, owner, repo)}
+func (_e *MockForge_Expecter) ListOpenPullRequests(ctx any, repo any) *MockForge_ListOpenPullRequests_Call {
+	return &MockForge_ListOpenPullRequests_Call{Call: _e.mock.On("ListOpenPullRequests", ctx, repo)}
 }
 
-func (_c *MockForge_ListOpenPullRequests_Call) Run(run func(ctx context.Context, owner string, repo string)) *MockForge_ListOpenPullRequests_Call {
+func (_c *MockForge_ListOpenPullRequests_Call) Run(run func(ctx context.Context, repo string)) *MockForge_ListOpenPullRequests_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -432,14 +464,9 @@ func (_c *MockForge_ListOpenPullRequests_Call) Run(run func(ctx context.Context,
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
 		run(
 			arg0,
 			arg1,
-			arg2,
 		)
 	})
 	return _c
@@ -450,13 +477,13 @@ func (_c *MockForge_ListOpenPullRequests_Call) Return(pullRequests []forge.PullR
 	return _c
 }
 
-func (_c *MockForge_ListOpenPullRequests_Call) RunAndReturn(run func(ctx context.Context, owner string, repo string) ([]forge.PullRequest, error)) *MockForge_ListOpenPullRequests_Call {
+func (_c *MockForge_ListOpenPullRequests_Call) RunAndReturn(run func(ctx context.Context, repo string) ([]forge.PullRequest, error)) *MockForge_ListOpenPullRequests_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // ParsePRURL provides a mock function for the type MockForge
-func (_mock *MockForge) ParsePRURL(u string) (string, string, int, bool) {
+func (_mock *MockForge) ParsePRURL(u string) (string, int, bool) {
 	ret := _mock.Called(u)
 
 	if len(ret) == 0 {
@@ -464,10 +491,9 @@ func (_mock *MockForge) ParsePRURL(u string) (string, string, int, bool) {
 	}
 
 	var r0 string
-	var r1 string
-	var r2 int
-	var r3 bool
-	if returnFunc, ok1 := ret.Get(0).(func(string) (string, string, int, bool)); ok1 {
+	var r1 int
+	var r2 bool
+	if returnFunc, ok1 := ret.Get(0).(func(string) (string, int, bool)); ok1 {
 		return returnFunc(u)
 	}
 	if returnFunc, ok1 := ret.Get(0).(func(string) string); ok1 {
@@ -475,22 +501,17 @@ func (_mock *MockForge) ParsePRURL(u string) (string, string, int, bool) {
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok1 := ret.Get(1).(func(string) string); ok1 {
+	if returnFunc, ok1 := ret.Get(1).(func(string) int); ok1 {
 		r1 = returnFunc(u)
 	} else {
-		r1 = ret.Get(1).(string)
+		r1 = ret.Get(1).(int)
 	}
-	if returnFunc, ok1 := ret.Get(2).(func(string) int); ok1 {
+	if returnFunc, ok1 := ret.Get(2).(func(string) bool); ok1 {
 		r2 = returnFunc(u)
 	} else {
-		r2 = ret.Get(2).(int)
+		r2 = ret.Get(2).(bool)
 	}
-	if returnFunc, ok1 := ret.Get(3).(func(string) bool); ok1 {
-		r3 = returnFunc(u)
-	} else {
-		r3 = ret.Get(3).(bool)
-	}
-	return r0, r1, r2, r3
+	return r0, r1, r2
 }
 
 // MockForge_ParsePRURL_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ParsePRURL'
@@ -517,18 +538,18 @@ func (_c *MockForge_ParsePRURL_Call) Run(run func(u string)) *MockForge_ParsePRU
 	return _c
 }
 
-func (_c *MockForge_ParsePRURL_Call) Return(owner string, repo string, number int, ok bool) *MockForge_ParsePRURL_Call {
-	_c.Call.Return(owner, repo, number, ok)
+func (_c *MockForge_ParsePRURL_Call) Return(repo string, number int, ok bool) *MockForge_ParsePRURL_Call {
+	_c.Call.Return(repo, number, ok)
 	return _c
 }
 
-func (_c *MockForge_ParsePRURL_Call) RunAndReturn(run func(u string) (string, string, int, bool)) *MockForge_ParsePRURL_Call {
+func (_c *MockForge_ParsePRURL_Call) RunAndReturn(run func(u string) (string, int, bool)) *MockForge_ParsePRURL_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // ParseRepoURL provides a mock function for the type MockForge
-func (_mock *MockForge) ParseRepoURL(u string) (string, string, bool) {
+func (_mock *MockForge) ParseRepoURL(u string) (string, bool) {
 	ret := _mock.Called(u)
 
 	if len(ret) == 0 {
@@ -536,9 +557,8 @@ func (_mock *MockForge) ParseRepoURL(u string) (string, string, bool) {
 	}
 
 	var r0 string
-	var r1 string
-	var r2 bool
-	if returnFunc, ok1 := ret.Get(0).(func(string) (string, string, bool)); ok1 {
+	var r1 bool
+	if returnFunc, ok1 := ret.Get(0).(func(string) (string, bool)); ok1 {
 		return returnFunc(u)
 	}
 	if returnFunc, ok1 := ret.Get(0).(func(string) string); ok1 {
@@ -546,17 +566,12 @@ func (_mock *MockForge) ParseRepoURL(u string) (string, string, bool) {
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok1 := ret.Get(1).(func(string) string); ok1 {
+	if returnFunc, ok1 := ret.Get(1).(func(string) bool); ok1 {
 		r1 = returnFunc(u)
 	} else {
-		r1 = ret.Get(1).(string)
+		r1 = ret.Get(1).(bool)
 	}
-	if returnFunc, ok1 := ret.Get(2).(func(string) bool); ok1 {
-		r2 = returnFunc(u)
-	} else {
-		r2 = ret.Get(2).(bool)
-	}
-	return r0, r1, r2
+	return r0, r1
 }
 
 // MockForge_ParseRepoURL_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ParseRepoURL'
@@ -583,27 +598,27 @@ func (_c *MockForge_ParseRepoURL_Call) Run(run func(u string)) *MockForge_ParseR
 	return _c
 }
 
-func (_c *MockForge_ParseRepoURL_Call) Return(owner string, repo string, ok bool) *MockForge_ParseRepoURL_Call {
-	_c.Call.Return(owner, repo, ok)
+func (_c *MockForge_ParseRepoURL_Call) Return(repo string, ok bool) *MockForge_ParseRepoURL_Call {
+	_c.Call.Return(repo, ok)
 	return _c
 }
 
-func (_c *MockForge_ParseRepoURL_Call) RunAndReturn(run func(u string) (string, string, bool)) *MockForge_ParseRepoURL_Call {
+func (_c *MockForge_ParseRepoURL_Call) RunAndReturn(run func(u string) (string, bool)) *MockForge_ParseRepoURL_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // UpsertComment provides a mock function for the type MockForge
-func (_mock *MockForge) UpsertComment(ctx context.Context, owner string, repo string, number int, body string) error {
-	ret := _mock.Called(ctx, owner, repo, number, body)
+func (_mock *MockForge) UpsertComment(ctx context.Context, repo string, number int, body string) error {
+	ret := _mock.Called(ctx, repo, number, body)
 
 	if len(ret) == 0 {
 		panic("no return value specified for UpsertComment")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int, string) error); ok {
-		r0 = returnFunc(ctx, owner, repo, number, body)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int, string) error); ok {
+		r0 = returnFunc(ctx, repo, number, body)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -617,15 +632,14 @@ type MockForge_UpsertComment_Call struct {
 
 // UpsertComment is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner string
 //   - repo string
 //   - number int
 //   - body string
-func (_e *MockForge_Expecter) UpsertComment(ctx any, owner any, repo any, number any, body any) *MockForge_UpsertComment_Call {
-	return &MockForge_UpsertComment_Call{Call: _e.mock.On("UpsertComment", ctx, owner, repo, number, body)}
+func (_e *MockForge_Expecter) UpsertComment(ctx any, repo any, number any, body any) *MockForge_UpsertComment_Call {
+	return &MockForge_UpsertComment_Call{Call: _e.mock.On("UpsertComment", ctx, repo, number, body)}
 }
 
-func (_c *MockForge_UpsertComment_Call) Run(run func(ctx context.Context, owner string, repo string, number int, body string)) *MockForge_UpsertComment_Call {
+func (_c *MockForge_UpsertComment_Call) Run(run func(ctx context.Context, repo string, number int, body string)) *MockForge_UpsertComment_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -635,24 +649,19 @@ func (_c *MockForge_UpsertComment_Call) Run(run func(ctx context.Context, owner 
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 string
+		var arg2 int
 		if args[2] != nil {
-			arg2 = args[2].(string)
+			arg2 = args[2].(int)
 		}
-		var arg3 int
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(int)
-		}
-		var arg4 string
-		if args[4] != nil {
-			arg4 = args[4].(string)
+			arg3 = args[3].(string)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
-			arg4,
 		)
 	})
 	return _c
@@ -663,7 +672,7 @@ func (_c *MockForge_UpsertComment_Call) Return(err error) *MockForge_UpsertComme
 	return _c
 }
 
-func (_c *MockForge_UpsertComment_Call) RunAndReturn(run func(ctx context.Context, owner string, repo string, number int, body string) error) *MockForge_UpsertComment_Call {
+func (_c *MockForge_UpsertComment_Call) RunAndReturn(run func(ctx context.Context, repo string, number int, body string) error) *MockForge_UpsertComment_Call {
 	_c.Call.Return(run)
 	return _c
 }

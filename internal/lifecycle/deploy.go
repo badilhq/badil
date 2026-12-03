@@ -128,7 +128,15 @@ func DeployPR(
 	clearDeployedExpiry(ctx, api, inputs.PRURL)
 	result := &DeployResult{Commit: res}
 	summary := preview.BuildSummary(
-		api.Forge.ParsePRURL, slug, write.Values, catalog.URLs, catalog.ArgoCDURL, write.Excluded, res.Subject, res.URL,
+		api.Forge.ParsePRURL,
+		api.Forge.CommitURL,
+		slug,
+		write.Values,
+		catalog.URLs,
+		catalog.ArgoCDURL,
+		write.Excluded,
+		res.Subject,
+		res.URL,
 	)
 	return result, api.FanOut(ctx, api.Forge, write.Values, summary), nil
 }
@@ -140,12 +148,12 @@ func clearDeployedExpiry(ctx context.Context, api DeployAPI, prURL string) {
 	if api.Expiry == nil {
 		return
 	}
-	owner, repo, number, ok := api.Forge.ParsePRURL(prURL)
+	repo, number, ok := api.Forge.ParsePRURL(prURL)
 	if !ok {
 		slog.WarnContext(ctx, "expiry clear skipped", slog.String("pr_url", prURL))
 		return
 	}
-	clearExpiry(ctx, api.Expiry, Target{Owner: owner, Repo: repo, FullName: owner + "/" + repo, Number: number})
+	clearExpiry(ctx, api.Expiry, Target{Repo: repo, Number: number})
 }
 
 // refusal reports whether the deploy of the preview slug in tree is refused

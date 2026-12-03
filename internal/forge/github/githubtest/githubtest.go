@@ -6,8 +6,8 @@ import (
 )
 
 // Forge is the GitHub forge on the default GITHUB_URL, https://github.com,
-// without a client: its ParsePRURL and ParseRepoURL are the default repo and
-// pull request URL rules.
+// without a client: its ParsePRURL, ParseRepoURL and CommitURL are the
+// default repo, pull request and commit URL rules.
 var Forge = newForge() //nolint:gochecknoglobals // test fixture
 
 func newForge() *forgegithub.Forge {
@@ -18,16 +18,22 @@ func newForge() *forgegithub.Forge {
 	return f
 }
 
-// URLs gives a forge fake the default repo and pull request URL rules: its
-// ParseRepoURL and ParsePRURL are those of Forge. Embed it.
+// URLs gives a forge fake the default repo, pull request and commit URL
+// rules: its ParseRepoURL, ParsePRURL and CommitURL are those of Forge. Embed
+// it.
 type URLs struct{}
 
 // ParseRepoURL is Forge's ParseRepoURL.
-func (URLs) ParseRepoURL(u string) (string, string, bool) {
+func (URLs) ParseRepoURL(u string) (string, bool) {
 	return Forge.ParseRepoURL(u)
 }
 
 // ParsePRURL is Forge's ParsePRURL.
-func (URLs) ParsePRURL(u string) (string, string, int, bool) {
+func (URLs) ParsePRURL(u string) (string, int, bool) {
 	return Forge.ParsePRURL(u)
+}
+
+// CommitURL is Forge's CommitURL.
+func (URLs) CommitURL(repo, sha string) string {
+	return Forge.CommitURL(repo, sha)
 }

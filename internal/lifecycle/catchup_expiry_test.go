@@ -95,7 +95,7 @@ func TestCatchUp_SkipsTTLExpiredPRAtSameHead(t *testing.T) {
 	capture := captureLogs(t)
 	pr := listed(1, "s1", "preview")
 	expiry := newMapExpiry()
-	key := lifecycle.PRKey(lifecycle.Target{Owner: "acme", Repo: "front", Number: 1})
+	key := lifecycle.PRKey(lifecycle.Target{Repo: "acme/front", Number: 1})
 	state := pr
 	f := &reconcileFake{
 		Metrics: metrics.New(),

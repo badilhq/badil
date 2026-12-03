@@ -171,20 +171,20 @@ func TestForgeOnMock_PullRequest(t *testing.T) {
 		`{"number":5,"head_ref":"feat/x","head_sha":"sha1","author":"octocat","labels":["bug"],"fork":true,`+
 			`"files":`+filesJSON(150)+`}`, http.StatusCreated, nil)
 
-	pr, err := env.forge.GetPullRequest(ctx, "acme", "web", 5)
+	pr, err := env.forge.GetPullRequest(ctx, "acme/web", 5)
 	if err != nil {
 		t.Fatalf("GetPullRequest: %v", err)
 	}
 	want := forge.PullRequest{
 		Open: true, HeadRef: "feat/x", HeadSHA: "sha1", Author: "octocat",
-		URL: mockWebURL + "/acme/web/pull/5", Labels: []string{"bug"}, FullName: "acme/web",
-		HeadFullName: "mock-fork/web", Number: 5, ChangedFiles: 150,
+		URL: mockWebURL + "/acme/web/pull/5", Labels: []string{"bug"}, Repo: "acme/web",
+		HeadRepo: "mock-fork/web", Number: 5, ChangedFiles: 150,
 	}
 	if !reflect.DeepEqual(*pr, want) {
 		t.Errorf("GetPullRequest = %+v, want %+v", *pr, want)
 	}
 
-	files, err := env.forge.ListChangedFiles(ctx, "acme", "web", 5)
+	files, err := env.forge.ListChangedFiles(ctx, "acme/web", 5)
 	if err != nil {
 		t.Fatalf("ListChangedFiles: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestForgeOnMock_ListOpenPullRequests(t *testing.T) {
 	env.control(t, http.MethodPost, "/_mock/repos/acme/web/pulls/2/close", `{}`, http.StatusOK, nil)
 	env.control(t, http.MethodPost, "/_mock/repos/acme/web/pulls/104/close", `{"merged":true}`, http.StatusOK, nil)
 
-	prs, err := env.forge.ListOpenPullRequests(t.Context(), "acme", "web")
+	prs, err := env.forge.ListOpenPullRequests(t.Context(), "acme/web")
 	if err != nil {
 		t.Fatalf("ListOpenPullRequests: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestForgeOnMock_UpsertComment(t *testing.T) {
 		http.StatusCreated, nil)
 	const comments = "/_mock/repos/acme/web/pulls/1/comments"
 
-	if err := env.forge.UpsertComment(ctx, "acme", "web", 1, "first"); err != nil {
+	if err := env.forge.UpsertComment(ctx, "acme/web", 1, "first"); err != nil {
 		t.Fatalf("UpsertComment create: %v", err)
 	}
 	var got []gh.IssueComment
@@ -244,7 +244,7 @@ func TestForgeOnMock_UpsertComment(t *testing.T) {
 	}
 	id := got[0].GetID()
 
-	if err := env.forge.UpsertComment(ctx, "acme", "web", 1, "second"); err != nil {
+	if err := env.forge.UpsertComment(ctx, "acme/web", 1, "second"); err != nil {
 		t.Fatalf("UpsertComment edit: %v", err)
 	}
 	env.control(t, http.MethodGet, comments, "", http.StatusOK, &got)
@@ -282,7 +282,7 @@ func TestForgeOnMock_Webhooks(t *testing.T) {
 	const pull = "/_mock/repos/acme/web/pulls/4"
 	prEvent := func(action, label, sha string, labels ...string) forge.Event {
 		return forge.Event{Name: "pull_request", Kind: forge.KindPullRequest, PullRequest: forge.PullRequestEvent{
-			Owner: "acme", Repo: "web", FullName: "acme/web", Number: 4, Action: action, Label: label,
+			Repo: "acme/web", Number: 4, Action: action, Label: label,
 			Labels: append([]string{}, labels...), HeadRef: "feat/x", HeadSHA: sha, Author: "octocat",
 		}}
 	}
@@ -306,7 +306,7 @@ func TestForgeOnMock_Webhooks(t *testing.T) {
 			prEvent("reopened", "", "sha2")},
 		{"gitops push", http.MethodPost, "/_mock/repos/acme/gitops/push", `{"after":"sha9"}`, http.StatusOK,
 			forge.Event{Name: "push", Kind: forge.KindPush, Push: forge.PushEvent{
-				FullName: "acme/gitops", Ref: "refs/heads/main", DefaultBranch: "main", After: "sha9",
+				Repo: "acme/gitops", Ref: "refs/heads/main", DefaultBranch: "main", After: "sha9",
 			}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -337,7 +337,7 @@ func TestForgeOnMock_Comment(t *testing.T) {
 		t.Errorf("pull_request = %+v, want open PR 4", res.PullRequest)
 	}
 	want := forge.Event{Name: "issue_comment", Kind: forge.KindIssueComment, Comment: forge.CommentEvent{
-		Owner: "acme", Repo: "web", FullName: "acme/web", Number: 4, Action: "created",
+		Repo: "acme/web", Number: 4, Action: "created",
 		Body: "/preview redeploy", Commenter: "writer", PullRequest: true, Open: true,
 	}}
 	if got := env.lastEvent(t); !reflect.DeepEqual(got, want) {
@@ -381,14 +381,14 @@ func TestForgeOnMock_Labeller(t *testing.T) {
 	env.control(t, http.MethodPut, "/_mock/repos/acme/web/collaborators/triager/permission",
 		`{"permission":"triage"}`, http.StatusOK, nil)
 
-	login, label, found, err := env.forge.LabelledBy(ctx, "acme", "web", 5, []string{"preview:demo", "preview"})
+	login, label, found, err := env.forge.LabelledBy(ctx, "acme/web", 5, []string{"preview:demo", "preview"})
 	if err != nil || login != "triager" || label != "preview:demo" || !found {
 		t.Errorf("LabelledBy = %q, %q, %v, %v; want triager, preview:demo, true", login, label, found, err)
 	}
 	if got := env.stats(t)["GET /repos/{owner}/{repo}/issues/{number}/events"]; got != 2 {
 		t.Errorf("events pages read = %d, want 2", got)
 	}
-	login, label, found, err = env.forge.LabelledBy(ctx, "acme", "web", 5, []string{"preview"})
+	login, label, found, err = env.forge.LabelledBy(ctx, "acme/web", 5, []string{"preview"})
 	if err != nil || login != "octocat" || label != "preview" || !found {
 		t.Errorf("LabelledBy(preview) = %q, %q, %v, %v; want octocat, preview, true", login, label, found, err)
 	}
@@ -397,7 +397,7 @@ func TestForgeOnMock_Labeller(t *testing.T) {
 		login string
 		want  bool
 	}{{"triager", false}, {"octocat", true}} {
-		if got, writeErr := env.forge.CanWrite(ctx, "acme", "web", tc.login); writeErr != nil || got != tc.want {
+		if got, writeErr := env.forge.CanWrite(ctx, "acme/web", tc.login); writeErr != nil || got != tc.want {
 			t.Errorf("CanWrite(%s) = %v, %v; want %v", tc.login, got, writeErr, tc.want)
 		}
 	}

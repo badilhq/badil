@@ -44,7 +44,7 @@ func TestGetPullRequest(t *testing.T) {
 		base = `"base":{"repo":{"full_name":"acme/backend-1"}}`
 		rest = `"number":42,"user":{"login":"octocat"},"html_url":"https://github.com/acme/backend-1/pull/42","changed_files":3`
 	)
-	pr := func(open bool, headFullName string, labels ...string) *forge.PullRequest {
+	pr := func(open bool, headRepo string, labels ...string) *forge.PullRequest {
 		if labels == nil {
 			labels = []string{}
 		}
@@ -55,8 +55,8 @@ func TestGetPullRequest(t *testing.T) {
 			Author:       "octocat",
 			URL:          "https://github.com/acme/backend-1/pull/42",
 			Labels:       labels,
-			FullName:     "acme/backend-1",
-			HeadFullName: headFullName,
+			Repo:         "acme/backend-1",
+			HeadRepo:     headRepo,
 			Number:       42,
 			ChangedFiles: 3,
 		}
@@ -135,7 +135,7 @@ func getPullRequest(t *testing.T, status int, body string) (*forge.PullRequest, 
 		_, _ = io.WriteString(w, body)
 	}))
 	defer srv.Close()
-	return newForge(t, srv).GetPullRequest(context.Background(), "acme", "backend-1", 42)
+	return newForge(t, srv).GetPullRequest(context.Background(), "acme/backend-1", 42)
 }
 
 // pagedServer serves GET path, one page per entry of pages, linking each
@@ -183,7 +183,7 @@ func TestListPullRequestFiles(t *testing.T) {
 			`{"filename":"tools/x.go","status":"renamed","previous_filename":"api/x.go"}]`,
 		`[{"filename":"docs/README.md","status":"added"}]`,
 	)
-	got, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme", "platform", 42)
+	got, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
 	if err != nil {
 		t.Fatalf("ListChangedFiles: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestListPullRequestFiles(t *testing.T) {
 				_, _ = io.WriteString(w, `{"message":"denied"}`)
 			}))
 			defer denied.Close()
-			files, denyErr := newForge(t, denied).ListChangedFiles(context.Background(), "acme", "platform", 42)
+			files, denyErr := newForge(t, denied).ListChangedFiles(context.Background(), "acme/platform", 42)
 			if !errors.Is(denyErr, forge.ErrUnauthorized) {
 				t.Fatalf("ListChangedFiles = %+v, %v; want %v", files, denyErr, forge.ErrUnauthorized)
 			}
@@ -216,7 +216,7 @@ func TestListPullRequestFiles(t *testing.T) {
 
 func TestListPullRequestFiles_FailingLaterPage(t *testing.T) {
 	srv := pagedServer(t, "/repos/acme/platform/pulls/42/files", nil, `[{"filename":"web/src/app.tsx"}]`, "")
-	got, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme", "platform", 42)
+	got, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
 	if err == nil {
 		t.Fatalf("ListChangedFiles = %+v, nil; want an error", got)
 	}
@@ -239,7 +239,7 @@ func TestListOpenPullRequests(t *testing.T) {
 			listedPR(8, "bbb", "octocat/platform", "")+"]",
 		"["+listedPR(9, "ccc", "acme/platform", `{"name":"preview:demo"},{"name":"bug"}`)+"]",
 	)
-	got, err := newForge(t, srv).ListOpenPullRequests(context.Background(), "acme", "platform")
+	got, err := newForge(t, srv).ListOpenPullRequests(context.Background(), "acme/platform")
 	if err != nil {
 		t.Fatalf("ListOpenPullRequests: %v", err)
 	}
@@ -248,15 +248,15 @@ func TestListOpenPullRequests(t *testing.T) {
 			labels = []string{}
 		}
 		return forge.PullRequest{
-			Open:         true,
-			HeadRef:      "feature/" + strconv.Itoa(number),
-			HeadSHA:      sha,
-			Author:       "octocat",
-			URL:          "https://github.com/acme/platform/pull/" + strconv.Itoa(number),
-			Labels:       labels,
-			FullName:     "acme/platform",
-			HeadFullName: headRepo,
-			Number:       number,
+			Open:     true,
+			HeadRef:  "feature/" + strconv.Itoa(number),
+			HeadSHA:  sha,
+			Author:   "octocat",
+			URL:      "https://github.com/acme/platform/pull/" + strconv.Itoa(number),
+			Labels:   labels,
+			Repo:     "acme/platform",
+			HeadRepo: headRepo,
+			Number:   number,
 		}
 	}
 	want := []forge.PullRequest{
@@ -272,7 +272,7 @@ func TestListOpenPullRequests(t *testing.T) {
 func TestListOpenPullRequests_FailingLaterPage(t *testing.T) {
 	srv := pagedServer(t, "/repos/acme/platform/pulls", url.Values{"state": {"open"}},
 		"["+listedPR(7, "aaa", "acme/platform", "")+"]", "")
-	got, err := newForge(t, srv).ListOpenPullRequests(context.Background(), "acme", "platform")
+	got, err := newForge(t, srv).ListOpenPullRequests(context.Background(), "acme/platform")
 	if err == nil {
 		t.Fatalf("ListOpenPullRequests = %+v, nil; want an error", got)
 	}
@@ -315,7 +315,7 @@ func TestLabelledBy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			login, label, found, err := f.LabelledBy(context.Background(), "acme", "platform", 42, tc.labels)
+			login, label, found, err := f.LabelledBy(context.Background(), "acme/platform", 42, tc.labels)
 			if err != nil {
 				t.Fatalf("LabelledBy: %v", err)
 			}
@@ -331,7 +331,7 @@ func TestLabelledBy_FailingLaterPage(t *testing.T) {
 	login, _, found, err := newForge(
 		t,
 		srv,
-	).LabelledBy(context.Background(), "acme", "platform", 42, []string{"preview"})
+	).LabelledBy(context.Background(), "acme/platform", 42, []string{"preview"})
 	if err == nil {
 		t.Fatalf("LabelledBy = %q, %v, nil; want an error", login, found)
 	}
@@ -381,7 +381,7 @@ func TestCanWrite(t *testing.T) {
 				_, _ = io.WriteString(w, tc.body)
 			}))
 			defer srv.Close()
-			got, err := newForge(t, srv).CanWrite(context.Background(), "acme", "platform", "alice")
+			got, err := newForge(t, srv).CanWrite(context.Background(), "acme/platform", "alice")
 			switch {
 			case tc.status >= http.StatusInternalServerError || tc.wantErr != nil:
 				if err == nil || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) {
@@ -391,6 +391,40 @@ func TestCanWrite(t *testing.T) {
 				t.Fatalf("CanWrite: %v", err)
 			case got != tc.want:
 				t.Errorf("CanWrite = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestNotOwnerRepoPath checks that a path that is not two non-empty segments
+// names no GitHub repository: the read and write methods return
+// forge.ErrNotFound and CanWrite false, without calling GitHub.
+func TestNotOwnerRepoPath(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+	}))
+	defer srv.Close()
+	f := newForge(t, srv)
+	ctx := context.Background()
+	for _, repo := range []string{"acme/platform/backend-1", "acme", "acme/", "/backend-1", ""} {
+		t.Run(repo, func(t *testing.T) {
+			if _, err := f.GetPullRequest(ctx, repo, 42); !errors.Is(err, forge.ErrNotFound) {
+				t.Errorf("GetPullRequest error = %v, want %v", err, forge.ErrNotFound)
+			}
+			if _, err := f.ListChangedFiles(ctx, repo, 42); !errors.Is(err, forge.ErrNotFound) {
+				t.Errorf("ListChangedFiles error = %v, want %v", err, forge.ErrNotFound)
+			}
+			if _, err := f.ListOpenPullRequests(ctx, repo); !errors.Is(err, forge.ErrNotFound) {
+				t.Errorf("ListOpenPullRequests error = %v, want %v", err, forge.ErrNotFound)
+			}
+			if _, _, _, err := f.LabelledBy(ctx, repo, 42, []string{"preview"}); !errors.Is(err, forge.ErrNotFound) {
+				t.Errorf("LabelledBy error = %v, want %v", err, forge.ErrNotFound)
+			}
+			if err := f.UpsertComment(ctx, repo, 42, "body"); !errors.Is(err, forge.ErrNotFound) {
+				t.Errorf("UpsertComment error = %v, want %v", err, forge.ErrNotFound)
+			}
+			if ok, err := f.CanWrite(ctx, repo, "alice"); ok || err != nil {
+				t.Errorf("CanWrite = %v, %v; want false, nil", ok, err)
 			}
 		})
 	}

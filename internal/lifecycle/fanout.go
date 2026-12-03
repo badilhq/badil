@@ -26,22 +26,22 @@ func FanOutPRComments(ctx context.Context, f forge.Forge, vals preview.Values, b
 			continue
 		}
 		prURL := svc.Metadata.PRURL
-		owner, repo, prNumber, ok := f.ParsePRURL(prURL)
+		repo, prNumber, ok := f.ParsePRURL(prURL)
 		if !ok {
 			errs = append(errs, fmt.Errorf("service %s: unrecognized pr-url %q", svc.Name, prURL))
 			continue
 		}
-		pr, stateErr := f.GetPullRequest(ctx, owner, repo, prNumber)
+		pr, stateErr := f.GetPullRequest(ctx, repo, prNumber)
 		if stateErr != nil {
 			errs = append(errs,
-				fmt.Errorf("service %s (%s/%s#%d): pr state: %w", svc.Name, owner, repo, prNumber, stateErr))
+				fmt.Errorf("service %s (%s#%d): pr state: %w", svc.Name, repo, prNumber, stateErr))
 			continue
 		}
 		if !pr.Open {
 			continue
 		}
-		if upsertErr := f.UpsertComment(ctx, owner, repo, prNumber, body); upsertErr != nil {
-			errs = append(errs, fmt.Errorf("service %s (%s/%s#%d): %w", svc.Name, owner, repo, prNumber, upsertErr))
+		if upsertErr := f.UpsertComment(ctx, repo, prNumber, body); upsertErr != nil {
+			errs = append(errs, fmt.Errorf("service %s (%s#%d): %w", svc.Name, repo, prNumber, upsertErr))
 		}
 	}
 	return errors.Join(errs...)

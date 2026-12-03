@@ -192,7 +192,7 @@ func reconcile(ctx context.Context, api ReconcileAPI, ev Event, headSHA *string)
 		}
 		return reconcileFailed(ctx, ev, err)
 	}
-	services := cat.ServicesForRepo(api.Forge.ParseRepoURL, ev.Owner, ev.Repo)
+	services := cat.ServicesForRepo(api.Forge.ParseRepoURL, ev.Repo)
 	if !closed {
 		if reason := payloadSkipReason(ev, cat.Label); reason != "" {
 			return reconcileSkipped(ctx, ev, reason)
@@ -201,7 +201,7 @@ func reconcile(ctx context.Context, api ReconcileAPI, ev Event, headSHA *string)
 			return reconcileSkipped(ctx, ev, RepoNotInCatalogReason)
 		}
 	}
-	pr, err := api.Forge.GetPullRequest(ctx, ev.Owner, ev.Repo, ev.Number)
+	pr, err := api.Forge.GetPullRequest(ctx, ev.Repo, ev.Number)
 	if err != nil {
 		if closed {
 			payloadTeardown(ctx, api.teardownAPI(), ev, cat.Label, err)
@@ -291,14 +291,14 @@ type labellerCheck struct {
 // in force on ev's PR: the actor of its newest labeled event must have write
 // access to the PR's repo. A failed events or permission read is returned.
 func checkLabeller(ctx context.Context, f forge.Forge, ev Event, labels []string) (labellerCheck, error) {
-	login, label, found, err := f.LabelledBy(ctx, ev.Owner, ev.Repo, ev.Number, labels)
+	login, label, found, err := f.LabelledBy(ctx, ev.Repo, ev.Number, labels)
 	if err != nil {
 		return labellerCheck{}, err
 	}
 	if !found {
 		return labellerCheck{refused: true, label: strings.Join(labels, ", ")}, nil
 	}
-	canWrite, err := f.CanWrite(ctx, ev.Owner, ev.Repo, login)
+	canWrite, err := f.CanWrite(ctx, ev.Repo, login)
 	if err != nil {
 		return labellerCheck{}, err
 	}
@@ -450,7 +450,7 @@ func (p *reconcilePlan) untouchedUnpin(vals *preview.Values) *teardownStep {
 	untouched := slices.DeleteFunc(slices.Clone(p.repoServices), func(name string) bool {
 		return slices.Contains(p.services, name)
 	})
-	_, names, _ := preview.UnpinPRServices(*vals, p.parsePR, p.ev.Owner, p.ev.Repo, p.ev.Number, untouched)
+	_, names, _ := preview.UnpinPRServices(*vals, p.parsePR, p.ev.Repo, p.ev.Number, untouched)
 	if len(names) == 0 {
 		return nil
 	}
@@ -495,7 +495,7 @@ func (p *reconcilePlan) summary() Summary {
 	tt := p.ev.Target
 	others := removedSlugs(p.cleanup)
 	if len(p.written()) > 0 {
-		subject := fmt.Sprintf("chore(preview): deploy %s#%d to %s", tt.FullName, tt.Number, p.t.Slug)
+		subject := fmt.Sprintf("chore(preview): deploy %s#%d to %s", tt.Repo, tt.Number, p.t.Slug)
 		if len(others) > 0 {
 			subject += ", unpin from " + strings.Join(others, ", ")
 		}
@@ -534,7 +534,7 @@ func (p *reconcilePlan) finish(
 	if p.noService != nil {
 		afterTeardown(ctx, tapi, p.noService, res, applyErr, true)
 		body := preview.BuildNoServiceSummary(p.t.Slug)
-		if err := api.Forge.UpsertComment(ctx, p.ev.Owner, p.ev.Repo, p.ev.Number, body); err != nil {
+		if err := api.Forge.UpsertComment(ctx, p.ev.Repo, p.ev.Number, body); err != nil {
 			conflictCommentFailed(ctx, p.ev, err)
 		}
 		return reconcileSkipped(ctx, p.ev, NoServiceReason)
@@ -578,7 +578,7 @@ func (p *reconcilePlan) refusal(ctx context.Context, api ReconcileAPI) (string, 
 	var o, r string
 	switch {
 	case p.labeller.refused:
-		body = preview.BuildLabellerSummary(p.t.Slug, p.labeller.login, p.labeller.label, p.ev.FullName)
+		body = preview.BuildLabellerSummary(p.t.Slug, p.labeller.login, p.labeller.label, p.ev.Repo)
 		o, r = reconcileSkipped(ctx, p.ev, LabellerReason, slog.String("labeller", p.labeller.login))
 	case p.held != nil:
 		body = preview.BuildServiceHeldSummary(p.t.Slug, p.held.service, p.held.holder, p.catalog.Label)
@@ -592,7 +592,7 @@ func (p *reconcilePlan) refusal(ctx context.Context, api ReconcileAPI) (string, 
 	default:
 		return "", ""
 	}
-	if err := api.Forge.UpsertComment(ctx, p.ev.Owner, p.ev.Repo, p.ev.Number, body); err != nil {
+	if err := api.Forge.UpsertComment(ctx, p.ev.Repo, p.ev.Number, body); err != nil {
 		conflictCommentFailed(ctx, p.ev, err)
 	}
 	return o, r
@@ -602,7 +602,7 @@ func (p *reconcilePlan) refusal(ctx context.Context, api ReconcileAPI) (string, 
 func logIgnored(ctx context.Context, ev Event, t preview.Resolution) {
 	for _, label := range t.Ignored {
 		slog.InfoContext(ctx, "preview label ignored",
-			slog.String("repo", ev.FullName),
+			slog.String("repo", ev.Repo),
 			slog.Int("pr_number", ev.Number),
 			slog.String("label", label),
 		)
@@ -676,7 +676,7 @@ func touchedServices(
 	if !filtered || pr.ChangedFiles > forge.MaxListedFiles {
 		return services, nil
 	}
-	files, err := api.Forge.ListChangedFiles(ctx, ev.Owner, ev.Repo, ev.Number)
+	files, err := api.Forge.ListChangedFiles(ctx, ev.Repo, ev.Number)
 	if err != nil {
 		return nil, err
 	}
@@ -713,11 +713,11 @@ func heldBy(
 		if !slices.Contains(services, svc.Name) || svc.CommitSha == "" || svc.Metadata == nil {
 			continue
 		}
-		owner, repo, number, ok := parse(svc.Metadata.PRURL)
+		repo, number, ok := parse(svc.Metadata.PRURL)
 		if !ok {
 			continue
 		}
-		if !strings.EqualFold(owner, self.Owner) || !strings.EqualFold(repo, self.Repo) || number != self.Number {
+		if !strings.EqualFold(repo, self.Repo) || number != self.Number {
 			return svc.Name, svc.Metadata.PRURL, true
 		}
 	}
@@ -739,7 +739,7 @@ func postLabelConflict(
 		return "", ""
 	}
 	body := preview.BuildLabelConflictSummary(label, t.NamedLabels)
-	if err := api.Forge.UpsertComment(ctx, ev.Owner, ev.Repo, ev.Number, body); err != nil {
+	if err := api.Forge.UpsertComment(ctx, ev.Repo, ev.Number, body); err != nil {
 		conflictCommentFailed(ctx, ev, err)
 	}
 	return reconcileSkipped(ctx, ev, LabelConflictReason)
@@ -751,7 +751,7 @@ func postLabelConflict(
 // teardown operation.
 func payloadTeardown(ctx context.Context, api TeardownAPI, ev Event, label string, err error) {
 	slog.WarnContext(ctx, "preview reconcile fell back to payload teardown",
-		slog.String("repo", ev.FullName),
+		slog.String("repo", ev.Repo),
 		slog.Int("pr_number", ev.Number),
 		slog.String("err", err.Error()),
 	)
@@ -818,7 +818,7 @@ func (p *reconcilePlan) afterDeploy(ctx context.Context, api ReconcileAPI, res R
 		attrs := []any{
 			slog.String("slug", p.t.Slug),
 			slog.String("service", d.service),
-			slog.String("repo", p.ev.FullName),
+			slog.String("repo", p.ev.Repo),
 			slog.Int("pr_number", p.ev.Number),
 			slog.String("commit_sha", p.pr.HeadSHA),
 		}
@@ -841,12 +841,20 @@ func (p *reconcilePlan) afterDeploy(ctx context.Context, api ReconcileAPI, res R
 		clearExpiry(ctx, api.Expiry, p.ev.Target)
 		last := written[len(written)-1].result
 		summary := preview.BuildSummary(
-			p.parsePR, p.t.Slug, last.Values, p.catalog.URLs, p.catalog.ArgoCDURL, last.Excluded, res.Subject, res.URL,
+			p.parsePR,
+			api.Forge.CommitURL,
+			p.t.Slug,
+			last.Values,
+			p.catalog.URLs,
+			p.catalog.ArgoCDURL,
+			last.Excluded,
+			res.Subject,
+			res.URL,
 		)
 		if fanErr := api.FanOut(ctx, api.Forge, last.Values, summary); fanErr != nil {
 			slog.WarnContext(ctx, "preview deploy comment failed",
 				slog.String("slug", p.t.Slug),
-				slog.String("repo", p.ev.FullName),
+				slog.String("repo", p.ev.Repo),
 				slog.Int("pr_number", p.ev.Number),
 				slog.String("err", fanErr.Error()),
 			)
@@ -862,7 +870,7 @@ func (p *reconcilePlan) afterDeploy(ctx context.Context, api ReconcileAPI, res R
 // with reason.
 func reconcileSkipped(ctx context.Context, ev Event, reason string, extra ...slog.Attr) (string, string) {
 	args := []any{
-		slog.String("repo", ev.FullName),
+		slog.String("repo", ev.Repo),
 		slog.Int("pr_number", ev.Number),
 		slog.String("action", ev.Action),
 		slog.String("reason", reason),
@@ -876,7 +884,7 @@ func reconcileSkipped(ctx context.Context, ev Event, reason string, extra ...slo
 
 func conflictCommentFailed(ctx context.Context, ev Event, err error) {
 	slog.WarnContext(ctx, "preview conflict comment failed",
-		slog.String("repo", ev.FullName),
+		slog.String("repo", ev.Repo),
 		slog.Int("pr_number", ev.Number),
 		slog.String("err", err.Error()),
 	)
@@ -885,7 +893,7 @@ func conflictCommentFailed(ctx context.Context, ev Event, err error) {
 // reconcileFailed logs a failed reconcile and returns the failed outcome.
 func reconcileFailed(ctx context.Context, ev Event, err error) (string, string) {
 	slog.ErrorContext(ctx, "preview reconcile failed",
-		slog.String("repo", ev.FullName),
+		slog.String("repo", ev.Repo),
 		slog.Int("pr_number", ev.Number),
 		slog.String("err", err.Error()),
 	)

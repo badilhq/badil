@@ -88,8 +88,8 @@ func (f *fakeAPI) Apply(ctx context.Context, op lifecycle.Op) (lifecycle.Result,
 	return f.g.st.Apply(ctx, op)
 }
 
-func (f *fakeAPI) GetPullRequest(_ context.Context, owner, repo string, number int) (*forge.PullRequest, error) {
-	key := fmt.Sprintf("%s/%s#%d", owner, repo, number)
+func (f *fakeAPI) GetPullRequest(_ context.Context, repo string, number int) (*forge.PullRequest, error) {
+	key := fmt.Sprintf("%s#%d", repo, number)
 	f.prReads = append(f.prReads, key)
 	if err := f.prErr[key]; err != nil {
 		return nil, err
@@ -98,7 +98,7 @@ func (f *fakeAPI) GetPullRequest(_ context.Context, owner, repo string, number i
 }
 
 // LabelledBy answers that a writer, octocat, added the last of labels.
-func (*fakeAPI) LabelledBy(_ context.Context, _, _ string, _ int, labels []string) (string, string, bool, error) {
+func (*fakeAPI) LabelledBy(_ context.Context, _ string, _ int, labels []string) (string, string, bool, error) {
 	if len(labels) == 0 {
 		return "", "", false, nil
 	}
@@ -106,21 +106,21 @@ func (*fakeAPI) LabelledBy(_ context.Context, _, _ string, _ int, labels []strin
 }
 
 // CanWrite answers that every login has write access.
-func (*fakeAPI) CanWrite(context.Context, string, string, string) (bool, error) {
+func (*fakeAPI) CanWrite(context.Context, string, string) (bool, error) {
 	return true, nil
 }
 
-func (f *fakeAPI) UpsertComment(_ context.Context, owner, repo string, prNumber int, body string) error {
-	f.upserts = append(f.upserts, fmt.Sprintf("%s/%s#%d", owner, repo, prNumber))
+func (f *fakeAPI) UpsertComment(_ context.Context, repo string, prNumber int, body string) error {
+	f.upserts = append(f.upserts, fmt.Sprintf("%s#%d", repo, prNumber))
 	f.bodies = append(f.bodies, body)
 	return nil
 }
 
-func (f *fakeAPI) ListChangedFiles(context.Context, string, string, int) ([]forge.ChangedFile, error) {
+func (f *fakeAPI) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
 	return nil, errors.New("unexpected ListChangedFiles")
 }
 
-func (f *fakeAPI) ListOpenPullRequests(context.Context, string, string) ([]forge.PullRequest, error) {
+func (f *fakeAPI) ListOpenPullRequests(context.Context, string) ([]forge.PullRequest, error) {
 	return nil, errors.New("unexpected ListOpenPullRequests")
 }
 

@@ -35,27 +35,27 @@ type pushForge struct {
 
 func (f *pushForge) ParseWebhook(*http.Request) (forge.Event, error) { return f.event, nil }
 
-func (*pushForge) GetPullRequest(context.Context, string, string, int) (*forge.PullRequest, error) {
+func (*pushForge) GetPullRequest(context.Context, string, int) (*forge.PullRequest, error) {
 	return nil, errUnexpected
 }
 
-func (*pushForge) ListChangedFiles(context.Context, string, string, int) ([]forge.ChangedFile, error) {
+func (*pushForge) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
 	return nil, errUnexpected
 }
 
-func (*pushForge) ListOpenPullRequests(context.Context, string, string) ([]forge.PullRequest, error) {
+func (*pushForge) ListOpenPullRequests(context.Context, string) ([]forge.PullRequest, error) {
 	return nil, errUnexpected
 }
 
-func (*pushForge) LabelledBy(context.Context, string, string, int, []string) (string, string, bool, error) {
+func (*pushForge) LabelledBy(context.Context, string, int, []string) (string, string, bool, error) {
 	return "", "", false, errUnexpected
 }
 
-func (*pushForge) CanWrite(context.Context, string, string, string) (bool, error) {
+func (*pushForge) CanWrite(context.Context, string, string) (bool, error) {
 	return false, errUnexpected
 }
 
-func (*pushForge) UpsertComment(context.Context, string, string, int, string) error {
+func (*pushForge) UpsertComment(context.Context, string, int, string) error {
 	return errUnexpected
 }
 
@@ -80,7 +80,7 @@ func pushPayload(repo, ref string, deleted bool) forge.Event {
 		Name: "push",
 		Kind: forge.KindPush,
 		Push: forge.PushEvent{
-			FullName:      repo,
+			Repo:          repo,
 			Ref:           ref,
 			DefaultBranch: "main",
 			After:         "0000000000000000000000000000000000000002",

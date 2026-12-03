@@ -90,7 +90,7 @@ func TestNewForge_CustomAPIURL(t *testing.T) {
 			}
 			ctx := context.Background()
 			f, identity := mustNewForge(t, cfg)
-			pr, prErr := f.GetPullRequest(ctx, "acme", "front", 7)
+			pr, prErr := f.GetPullRequest(ctx, "acme/front", 7)
 			if prErr != nil {
 				t.Fatalf("GetPullRequest: %v", prErr)
 			}
@@ -100,8 +100,8 @@ func TestNewForge_CustomAPIURL(t *testing.T) {
 			if want := "348525889+badil-dev[bot]@users.noreply.gitea.local"; identity.Email != want {
 				t.Errorf("bot email = %q, want %q", identity.Email, want)
 			}
-			if o, r, n, ok := f.ParsePRURL(pr.URL); !ok || o != "acme" || r != "front" || n != 7 {
-				t.Errorf("ParsePRURL(%q) = %q, %q, %d, %v; want acme, front, 7, true", pr.URL, o, r, n, ok)
+			if r, n, ok := f.ParsePRURL(pr.URL); !ok || r != "acme/front" || n != 7 {
+				t.Errorf("ParsePRURL(%q) = %q, %d, %v; want acme/front, 7, true", pr.URL, r, n, ok)
 			}
 		})
 	}

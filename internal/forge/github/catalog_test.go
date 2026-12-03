@@ -31,22 +31,23 @@ func TestServicesForRepo(t *testing.T) {
 		t.Fatalf("ParseCatalog: %v", err)
 	}
 	tests := []struct {
-		name, owner, repo string
-		want              []string
+		name, repo string
+		want       []string
 	}{
-		{"two services on one repo, .git and trailing slash", "acme", "monorepo", []string{"api", "worker"}},
-		{"case-insensitive owner and repo", "ACME", "MonoRepo", []string{"api", "worker"}},
-		{"no .git", "acme", "front", []string{"front"}},
-		{"uppercase url", "acme", "web", []string{"web"}},
-		{"ssh url never matches", "acme", "ssh", nil},
-		{"enterprise url never matches", "acme", "ghe", nil},
-		{"unknown repo", "acme", "unknown", nil},
+		{"two services on one repo, .git and trailing slash", "acme/monorepo", []string{"api", "worker"}},
+		{"case-insensitive path", "ACME/MonoRepo", []string{"api", "worker"}},
+		{"no .git", "acme/front", []string{"front"}},
+		{"uppercase url", "acme/web", []string{"web"}},
+		{"ssh url never matches", "acme/ssh", nil},
+		{"enterprise url never matches", "acme/ghe", nil},
+		{"unknown repo", "acme/unknown", nil},
+		{"deeper path never matches", "acme/group/nested", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := cat.ServicesForRepo(parseRepo(t), tt.owner, tt.repo)
+			got := cat.ServicesForRepo(parseRepo(t), tt.repo)
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("ServicesForRepo(%q, %q) = %v, want %v", tt.owner, tt.repo, got, tt.want)
+				t.Errorf("ServicesForRepo(%q) = %v, want %v", tt.repo, got, tt.want)
 			}
 		})
 	}
@@ -57,11 +58,7 @@ func TestRepos(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseCatalog: %v", err)
 	}
-	want := []catalog.Repo{
-		{Owner: "acme", Repo: "monorepo"},
-		{Owner: "acme", Repo: "front"},
-		{Owner: "acme", Repo: "web"},
-	}
+	want := []string{"acme/monorepo", "acme/front", "acme/web"}
 	if got := cat.Repos(parseRepo(t)); !reflect.DeepEqual(got, want) {
 		t.Errorf("Repos = %v, want %v", got, want)
 	}

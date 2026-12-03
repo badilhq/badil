@@ -34,8 +34,8 @@ func validBody() string {
 func deployPR(headRef string) *forge.PullRequest {
 	return &forge.PullRequest{
 		Open: true, HeadRef: headRef, HeadSHA: "abc1234567890", Author: "octocat",
-		URL: "https://github.com/acme/backend-1/pull/42", FullName: "acme/backend-1",
-		HeadFullName: "acme/backend-1", Number: 42,
+		URL: "https://github.com/acme/backend-1/pull/42", Repo: "acme/backend-1",
+		HeadRepo: "acme/backend-1", Number: 42,
 	}
 }
 
@@ -505,8 +505,8 @@ func TestDeploy_PRMetadataFromForge(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if fg.prOwner != "acme" || fg.prRepo != "backend-1" || fg.prNumber != 42 {
-		t.Errorf("PR read = %s/%s#%d, want acme/backend-1#42", fg.prOwner, fg.prRepo, fg.prNumber)
+	if fg.prRepo != "acme/backend-1" || fg.prNumber != 42 {
+		t.Errorf("PR read = %s#%d, want acme/backend-1#42", fg.prRepo, fg.prNumber)
 	}
 	var resp api.DeployResponse
 	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {

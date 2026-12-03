@@ -305,7 +305,7 @@ func TestUnpinPR(t *testing.T) {
 	cases := []struct {
 		name        string
 		services    []preview.ServiceEntry
-		owner, repo string
+		repo        string
 		number      int
 		wantRemoved []string
 		wantPinned  bool
@@ -313,24 +313,21 @@ func TestUnpinPR(t *testing.T) {
 		{
 			name:       "same number in another repo",
 			services:   []preview.ServiceEntry{pinned("backend-1", "a", pr42), {Name: "front"}},
-			owner:      "acme",
-			repo:       "backend-2",
+			repo:       "acme/backend-2",
 			number:     42,
 			wantPinned: true,
 		},
 		{
 			name:       "another number in the same repo",
 			services:   []preview.ServiceEntry{pinned("backend-1", "a", pr42), {Name: "front"}},
-			owner:      "acme",
-			repo:       "backend-1",
+			repo:       "acme/backend-1",
 			number:     43,
 			wantPinned: true,
 		},
 		{
-			name:        "owner and repo differ only by case",
+			name:        "paths differ only by case",
 			services:    []preview.ServiceEntry{pinned("backend-1", "a", pr42), {Name: "front"}},
-			owner:       "ACME",
-			repo:        "Backend-1",
+			repo:        "ACME/Backend-1",
 			number:      42,
 			wantRemoved: []string{"backend-1"},
 		},
@@ -340,16 +337,14 @@ func TestUnpinPR(t *testing.T) {
 				{Name: "backend-1", CommitSha: "a"},
 				{Name: "front"},
 			},
-			owner:      "acme",
-			repo:       "backend-1",
+			repo:       "acme/backend-1",
 			number:     42,
 			wantPinned: true,
 		},
 		{
 			name:       "unparsable pr-url",
 			services:   []preview.ServiceEntry{pinned("backend-1", "a", "not-a-url/pull/42")},
-			owner:      "acme",
-			repo:       "backend-1",
+			repo:       "acme/backend-1",
 			number:     42,
 			wantPinned: true,
 		},
@@ -360,8 +355,7 @@ func TestUnpinPR(t *testing.T) {
 				{Name: "front"},
 				pinned("worker", "a", pr42),
 			},
-			owner:       "acme",
-			repo:        "backend-1",
+			repo:        "acme/backend-1",
 			number:      42,
 			wantRemoved: []string{"api", "worker"},
 		},
@@ -372,8 +366,7 @@ func TestUnpinPR(t *testing.T) {
 				pinned("backend-2", "b", pr7),
 				{Name: "front"},
 			},
-			owner:       "acme",
-			repo:        "backend-1",
+			repo:        "acme/backend-1",
 			number:      42,
 			wantRemoved: []string{"backend-1"},
 			wantPinned:  true,
@@ -382,7 +375,7 @@ func TestUnpinPR(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			in := preview.Values{Services: tc.services}
-			got, removed, stillPinned := preview.UnpinPR(in, parsePR(t), tc.owner, tc.repo, tc.number)
+			got, removed, stillPinned := preview.UnpinPR(in, parsePR(t), tc.repo, tc.number)
 			if !slices.Equal(removed, tc.wantRemoved) {
 				t.Errorf("removed = %v, want %v", removed, tc.wantRemoved)
 			}
@@ -417,7 +410,7 @@ func TestUnpinPR_DoesNotMutateInput(t *testing.T) {
 		pinned("backend-1", "abc", prURL),
 		{Name: "front"},
 	}}
-	got, removed, _ := preview.UnpinPR(in, parsePR(t), "acme", "backend-1", 42)
+	got, removed, _ := preview.UnpinPR(in, parsePR(t), "acme/backend-1", 42)
 	if len(removed) != 1 || got.Services[0].CommitSha != "" {
 		t.Fatalf("UnpinPR did not unpin: removed = %v, got = %+v", removed, got)
 	}
@@ -573,7 +566,7 @@ func TestUnpinPR_KeepsHost(t *testing.T) {
 	entry.Host = host
 	in := preview.Values{Services: []preview.ServiceEntry{entry}}
 
-	got, removed, _ := preview.UnpinPR(in, parsePR(t), "acme", "backend-1", 42)
+	got, removed, _ := preview.UnpinPR(in, parsePR(t), "acme/backend-1", 42)
 
 	if len(removed) != 1 {
 		t.Fatalf("removed = %v, want [backend-1]", removed)
@@ -735,7 +728,7 @@ func TestUnpinPR_KeepsAPIVersionAndFacts(t *testing.T) {
 	b2.RepoURL, b2.Branch = "https://github.com/acme/backend-2.git", "develop"
 	in := preview.Values{APIVersion: preview.APIVersion, Services: []preview.ServiceEntry{b1, b2}}
 
-	got, removed, stillPinned := preview.UnpinPR(in, parsePR(t), "acme", "backend-1", 42)
+	got, removed, stillPinned := preview.UnpinPR(in, parsePR(t), "acme/backend-1", 42)
 
 	if !slices.Equal(removed, []string{"backend-1"}) || !stillPinned {
 		t.Fatalf("removed = %v, pinned = %v, want [backend-1], true", removed, stillPinned)
@@ -1034,7 +1027,7 @@ func TestUnpinPRServices(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, removed, stillPinned := preview.UnpinPRServices(in, parsePR(t), "acme", "platform", 42, tc.services)
+			got, removed, stillPinned := preview.UnpinPRServices(in, parsePR(t), "acme/platform", 42, tc.services)
 			if !reflect.DeepEqual(removed, tc.wantRemoved) {
 				t.Errorf("removed = %v, want %v", removed, tc.wantRemoved)
 			}
@@ -1051,5 +1044,35 @@ func TestUnpinPRServices(t *testing.T) {
 				t.Errorf("services = %+v, want %+v", got.Services, want)
 			}
 		})
+	}
+}
+
+func TestUnpinPR_NestedPath(t *testing.T) {
+	const (
+		pr42      = "https://gitlab.example.com/acme/platform/backend-1/-/merge_requests/42"
+		sibling42 = "https://gitlab.example.com/acme/platform/backend-2/-/merge_requests/42"
+	)
+	in := preview.Values{Services: []preview.ServiceEntry{
+		pinned("api", "a", pr42),
+		pinned("web", "b", pr42),
+		pinned("billing", "c", sibling42),
+	}}
+
+	got, removed, stillPinned := preview.UnpinPR(in, gitlab.ParsePRURL, "Acme/Platform/Backend-1", 42)
+	if want := []string{"api", "web"}; !slices.Equal(removed, want) {
+		t.Errorf("UnpinPR removed = %v, want %v", removed, want)
+	}
+	if !stillPinned {
+		t.Error("UnpinPR pinned = false, want true (billing is another repository's PR)")
+	}
+	assertUnpinned(t, got, in.Services, removed)
+
+	_, removed, stillPinned = preview.UnpinPRServices(in, gitlab.ParsePRURL, "acme/platform/backend-1", 42,
+		[]string{"web", "billing"})
+	if want := []string{"web"}; !slices.Equal(removed, want) {
+		t.Errorf("UnpinPRServices removed = %v, want %v", removed, want)
+	}
+	if !stillPinned {
+		t.Error("UnpinPRServices pinned = false, want true")
 	}
 }
