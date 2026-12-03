@@ -36,6 +36,8 @@ Server environment.
 */}}
 {{- define "badil.env" -}}
 {{- $secret := required "existingSecret is required" .Values.existingSecret -}}
+- name: FORGE
+  value: {{ required "config.forge is required" .Values.config.forge | quote }}
 - name: GITHUB_APP_ID
   value: {{ required "config.githubAppId is required" .Values.config.githubAppId | int64 | quote }}
 - name: GITHUB_INSTALLATION_ID

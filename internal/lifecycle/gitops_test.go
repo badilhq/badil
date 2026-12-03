@@ -20,7 +20,7 @@ import (
 type gitops struct {
 	t      *testing.T
 	remote *storetest.Remote
-	st     *store.GitHubStore
+	st     *store.GitStore
 }
 
 // newGitops returns a gitops repo holding badil (no badil.yaml when ""), the

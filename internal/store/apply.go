@@ -51,7 +51,7 @@ type CommitIdentity struct {
 //
 // An Apply waiting for the one before it gives up when ctx is done, with
 // ctx's error and nothing run, observed as a failed op.Kind.
-func (c *GitHubStore) Apply(ctx context.Context, op lifecycle.Op) (lifecycle.Result, error) {
+func (c *GitStore) Apply(ctx context.Context, op lifecycle.Op) (lifecycle.Result, error) {
 	if err := c.acquire(ctx); err != nil {
 		c.observe(op.Kind, time.Now(), err)
 		return lifecycle.Result{}, err
@@ -68,7 +68,7 @@ func (c *GitHubStore) Apply(ctx context.Context, op lifecycle.Op) (lifecycle.Res
 
 // acquire takes the store's Apply slot, waiting for the Apply that holds
 // it, or returns ctx's error when ctx is done first.
-func (c *GitHubStore) acquire(ctx context.Context) error {
+func (c *GitStore) acquire(ctx context.Context) error {
 	select {
 	case c.applySlot <- struct{}{}:
 		return nil
@@ -83,7 +83,7 @@ func (c *GitHubStore) acquire(ctx context.Context) error {
 }
 
 // apply is Apply, unserialised and untimed.
-func (c *GitHubStore) apply(ctx context.Context, op lifecycle.Op) (lifecycle.Result, error) {
+func (c *GitStore) apply(ctx context.Context, op lifecycle.Op) (lifecycle.Result, error) {
 	for attempt := 1; ; attempt++ {
 		if attempt > 1 {
 			if err := c.sleep(ctx, backoff(attempt-1)); err != nil {
@@ -127,7 +127,7 @@ func (p *pushError) Unwrap() error { return p.err }
 // attempt is one attempt of apply: fetch, Change, commit and push. It
 // returns the result and the parent commit. A failed push is a
 // *pushError.
-func (c *GitHubStore) attempt(ctx context.Context, op lifecycle.Op) (lifecycle.Result, plumbing.Hash, error) {
+func (c *GitStore) attempt(ctx context.Context, op lifecycle.Op) (lifecycle.Result, plumbing.Hash, error) {
 	if err := c.clone.fetch(ctx); err != nil {
 		return lifecycle.Result{}, plumbing.ZeroHash, err
 	}
@@ -157,7 +157,7 @@ func (c *GitHubStore) attempt(ctx context.Context, op lifecycle.Op) (lifecycle.R
 }
 
 // noop returns the result of an attempt that changed nothing on parent.
-func (c *GitHubStore) noop(parent plumbing.Hash) (lifecycle.Result, plumbing.Hash, error) {
+func (c *GitStore) noop(parent plumbing.Hash) (lifecycle.Result, plumbing.Hash, error) {
 	subject, err := c.clone.subject(parent)
 	if err != nil {
 		return lifecycle.Result{}, parent, err
@@ -172,7 +172,7 @@ func (c *GitHubStore) noop(parent plumbing.Hash) (lifecycle.Result, plumbing.Has
 
 // change runs op.Change on the tree of the remote-tracking ref, holding the
 // clone's read lock, and returns that ref's commit, the tree and the summary.
-func (c *GitHubStore) change(op lifecycle.Op) (plumbing.Hash, *Tree, lifecycle.Summary, error) {
+func (c *GitStore) change(op lifecycle.Op) (plumbing.Hash, *Tree, lifecycle.Summary, error) {
 	c.clone.mu.RLock()
 	defer c.clone.mu.RUnlock()
 	parent, err := c.clone.remoteHead()
@@ -190,7 +190,7 @@ func (c *GitHubStore) change(op lifecycle.Op) (plumbing.Hash, *Tree, lifecycle.S
 
 // message returns the commit message of summary: its subject and, after a
 // blank line, tree's body lines.
-func (c *GitHubStore) message(summary lifecycle.Summary, tree *Tree) string {
+func (c *GitStore) message(summary lifecycle.Summary, tree *Tree) string {
 	msg := summary.Subject + "\n"
 	if lines := tree.body(); len(lines) > 0 {
 		msg += "\n" + strings.Join(lines, "\n") + "\n"
@@ -199,7 +199,7 @@ func (c *GitHubStore) message(summary lifecycle.Summary, tree *Tree) string {
 }
 
 // commitURL returns the web URL of the gitops repo's commit h.
-func (c *GitHubStore) commitURL(h plumbing.Hash) string {
+func (c *GitStore) commitURL(h plumbing.Hash) string {
 	return c.webBase + "/commit/" + h.String()
 }
 

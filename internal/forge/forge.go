@@ -64,12 +64,29 @@ type Forge interface {
 
 // WebhookParser verifies, parses and checks the forge's webhook deliveries.
 type WebhookParser interface {
+	// Name is the forge's name: the FORGE value that selects it and the
+	// segment of its webhook route, /webhooks/<name>.
+	Name() string
 	// ParseWebhook verifies, parses and checks a webhook delivery. A bad or
 	// missing signature returns ErrUnverified and a zero Event. Otherwise the
 	// Event has its Name, also with a parse error, or with ErrForbidden for a
 	// delivery the adapter does not allow. The adapter translates the
 	// forge's deliveries into these neutral events.
 	ParseWebhook(r *http.Request) (Event, error)
+}
+
+// Provider is a forge as badil's composition root builds it: the port, its
+// webhook parser, and badil's defaults on the forge.
+type Provider interface {
+	Forge
+	WebhookParser
+	// CommitIdentity returns badil's identity on the forge, the author and
+	// committer of the gitops commits when GITOPS_COMMIT_NAME and
+	// GITOPS_COMMIT_EMAIL are unset.
+	CommitIdentity(ctx context.Context) (name, email string, err error)
+	// GitUsername returns the basic-auth username of GITOPS_REPO_TOKEN when
+	// GITOPS_REPO_USERNAME is unset.
+	GitUsername() string
 }
 
 // PullRequest is the state of a pull request as read from the forge.

@@ -25,7 +25,7 @@ var (
 	ErrPreviewNotFound = errors.New("preview not found")
 )
 
-// SyncStore is the subset of store.GitHubStore used by Syncer.
+// SyncStore is the subset of store.GitStore used by Syncer.
 type SyncStore interface {
 	Applier
 	FetchServiceCatalogSHA(ctx context.Context) (*catalog.Catalog, string, error)

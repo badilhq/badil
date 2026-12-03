@@ -94,7 +94,7 @@ ingress:
   # api: true                     # also route /v1, for CI jobs, agents and the CLI outside the cluster
 ```
 
-The Ingress routes only `POST /webhooks/github`, the URL GitHub calls. Set `ingress.api: true` when CI jobs, agents or the CLI call `/v1` through it. It never routes `/healthz` or `/webhooks/status`.
+The Ingress routes only `POST /webhooks/<forge>`, the URL the forge calls: `/webhooks/github` with `config.forge: github`, the default and only forge (`FORGE`, see [Server environment variables](CONFIGURATION.md#server-environment-variables)). Set `ingress.api: true` when CI jobs, agents or the CLI call `/v1` through it. It never routes `/healthz` or `/webhooks/status`.
 
 The chart has no `ingress.annotations`: the TLS Secret must exist beforehand (created by you, or by a cert-manager `Certificate`), or the controller's default certificate must be valid for the host. On a local test cluster you can skip the file and use http.
 

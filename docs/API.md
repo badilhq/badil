@@ -12,7 +12,7 @@
 | [`GET /v1/previews/{slug}`](#get-v1previewsslug) | `LISTEN_ADDR` | `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` | one preview and its status |
 | [`GET /v1/previews/{slug}/wait`](#get-v1previewsslugwait) | `LISTEN_ADDR` | `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` | wait for a preview to be ready |
 | [`GET /v1/wait`](#get-v1wait) | `LISTEN_ADDR` | `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` | wait for a PR's preview to be ready |
-| [`POST /webhooks/github`](#post-webhooksgithub) | `LISTEN_ADDR` | always | GitHub App deliveries |
+| [`POST /webhooks/<forge>`](#post-webhooksforge) | `LISTEN_ADDR` | always | the forge's deliveries, `/webhooks/github` for the GitHub App |
 | [`POST /webhooks/status`](#post-webhooksstatus) | `LISTEN_ADDR` | `BADIL_STATUS_TOKEN` | renderer status callback |
 
 Each endpoint below follows the same pattern: availability, auth, request, response and errors.
@@ -233,9 +233,9 @@ Reaching `/v1` through the chart's Ingress needs `ingress.api: true`.
 
 `badil list` prints the previews of `GET /v1/previews` as a table (`SLUG`, `SERVICES`, `PINNED`, `READY` as ready pinned entries over pinned entries, `UPDATED`), or with `--json` the response body. Both take `--server` (env `BADIL_SERVER`) and `--token` (env `BADIL_TOKEN`).
 
-## `POST /webhooks/github`
+## `POST /webhooks/<forge>`
 
-Receives the GitHub App's deliveries.
+Receives the deliveries of the forge `FORGE` names, on `POST /webhooks/<FORGE>`. GitHub's is `POST /webhooks/github`, which receives the GitHub App's deliveries.
 
 - **Availability:** always.
 - **Auth:** `X-Hub-Signature-256` is verified; 401 on mismatch. A delivery whose installation is not `GITHUB_INSTALLATION_ID` gets 403 `delivery not allowed`; `ping` is exempt.

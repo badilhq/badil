@@ -48,7 +48,7 @@ func (c *fakeClock) advance(d time.Duration) {
 // *Metrics, whose freshness checks read the returned clock.
 func clockedStore(
 	t *testing.T, files map[string]string,
-) (*store.GitHubStore, *storetest.Remote, *fakeClock, *metrics.Metrics) {
+) (*store.GitStore, *storetest.Remote, *fakeClock, *metrics.Metrics) {
 	t.Helper()
 	m := metrics.New()
 	st, remote := readStore(t, files, store.WithMetrics(m))
@@ -104,7 +104,7 @@ func previewFile(name string) string {
 
 // serviceName reads the preview a through st and returns its first service's
 // name.
-func serviceName(t *testing.T, st *store.GitHubStore) string {
+func serviceName(t *testing.T, st *store.GitStore) string {
 	t.Helper()
 	vals, _, err := st.GetPreview(context.Background(), "a")
 	if err != nil {
@@ -115,7 +115,7 @@ func serviceName(t *testing.T, st *store.GitHubStore) string {
 
 func TestOpen_TempDirPerStore(t *testing.T) {
 	remote := newRemote(t, map[string]string{"previews/a/values.yaml": previewFile("first")})
-	open := func() *store.GitHubStore {
+	open := func() *store.GitStore {
 		st, err := store.Open(
 			context.Background(),
 			store.CloneConfig{URL: remote.URL()},
@@ -157,7 +157,7 @@ func TestOpen_TempDirPerStore(t *testing.T) {
 func TestOpen_CloneDirClonedAgain(t *testing.T) {
 	remote := newRemote(t, map[string]string{"previews/a/values.yaml": previewFile("first")})
 	dir := filepath.Join(t.TempDir(), "gitops")
-	open := func() *store.GitHubStore {
+	open := func() *store.GitStore {
 		st, err := store.Open(
 			context.Background(),
 			store.CloneConfig{URL: remote.URL(), Dir: dir},

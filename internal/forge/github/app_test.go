@@ -10,7 +10,7 @@ import (
 
 	gh "github.com/google/go-github/v71/github"
 
-	"github.com/badilhq/badil/internal/github"
+	"github.com/badilhq/badil/internal/forge/github"
 )
 
 func generateTestKey(t *testing.T) []byte {

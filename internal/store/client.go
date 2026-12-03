@@ -16,14 +16,14 @@ import (
 	"github.com/badilhq/badil/internal/preview"
 )
 
-// Recorder records the gitops operations of a GitHubStore. *metrics.Metrics
+// Recorder records the gitops operations of a GitStore. *metrics.Metrics
 // implements it.
 type Recorder interface {
 	GitopsOp(op, result string, d time.Duration)
 	PushConflict(op string)
 }
 
-// nopRecorder is the Recorder of a GitHubStore opened without WithMetrics: it
+// nopRecorder is the Recorder of a GitStore opened without WithMetrics: it
 // records nothing.
 type nopRecorder struct{}
 
@@ -31,12 +31,12 @@ func (nopRecorder) GitopsOp(string, string, time.Duration) {}
 
 func (nopRecorder) PushConflict(string) {}
 
-// GitHubStore is the gitops repo, read from a git clone and written by
+// GitStore is the gitops repo, read from a git clone and written by
 // pushing commits to it (Apply).
-type GitHubStore struct {
+type GitStore struct {
 	// repoURL is the URL the derived names come from.
 	repoURL string
-	// fullName is repoURL's repository path, owner/repo on GitHub.
+	// fullName is the gitops repository's path, repoURL's path of any depth.
 	fullName string
 	// webBase is repoURL's scheme, host and fullName, the base of commit links.
 	webBase  string
@@ -57,14 +57,14 @@ type GitHubStore struct {
 	headMoved func()
 }
 
-// Option configures a GitHubStore built by Open.
-type Option func(*GitHubStore)
+// Option configures a GitStore built by Open.
+type Option func(*GitStore)
 
 // WithMetrics times Apply, as its operation kind, and the clone's git clone,
 // ls-remote and fetch in m, and counts Apply's push conflicts. A nil m
 // leaves the default, which records nothing.
 func WithMetrics(m Recorder) Option {
-	return func(c *GitHubStore) {
+	return func(c *GitStore) {
 		if m != nil {
 			c.metrics = m
 		}
@@ -75,7 +75,7 @@ func WithMetrics(m Recorder) Option {
 // with an unencrypted private key that can sign. A nil key leaves them
 // unsigned.
 func WithSigningKey(key *openpgp.Entity) Option {
-	return func(c *GitHubStore) {
+	return func(c *GitStore) {
 		c.signingKey = key
 	}
 }
@@ -84,7 +84,7 @@ func WithSigningKey(key *openpgp.Entity) Option {
 // gitopsRepoURL derive from u instead of CloneConfig.URL: for a store that
 // clones a mirror of the repo at u.
 func WithRepoURL(u string) Option {
-	return func(c *GitHubStore) {
+	return func(c *GitStore) {
 		c.repoURL = u
 	}
 }
@@ -93,7 +93,7 @@ func WithRepoURL(u string) Option {
 // whichever caller ran it; not after a no-op or a failed Apply. f runs on
 // Apply's goroutine before Apply returns: it must not block.
 func WithApplied(f func(lifecycle.Result)) Option {
-	return func(c *GitHubStore) {
+	return func(c *GitStore) {
 		c.applied = f
 	}
 }
@@ -103,7 +103,7 @@ func WithApplied(f func(lifecycle.Result)) Option {
 // on the fetching goroutine, after the clone's locks are released: it must
 // not block.
 func WithHeadMoved(f func()) Option {
-	return func(c *GitHubStore) {
+	return func(c *GitStore) {
 		c.headMoved = f
 	}
 }
@@ -114,14 +114,14 @@ func WithHeadMoved(f func()) Option {
 // as identity, whose Name and Email must be set. The clone is timed as the
 // clone operation; a failed clone is an error, lifecycle.ErrUnauthorized when
 // the remote or the credential provider refused it.
-func Open(ctx context.Context, clone CloneConfig, identity CommitIdentity, opts ...Option) (*GitHubStore, error) {
+func Open(ctx context.Context, clone CloneConfig, identity CommitIdentity, opts ...Option) (*GitStore, error) {
 	if clone.URL == "" {
 		return nil, errors.New("gitops repo URL is required")
 	}
 	if identity.Name == "" || identity.Email == "" {
 		return nil, errors.New("gitops commit identity: name and email are required")
 	}
-	c := &GitHubStore{identity: identity, metrics: nopRecorder{}, applySlot: make(chan struct{}, 1), sleep: sleepCtx}
+	c := &GitStore{identity: identity, metrics: nopRecorder{}, applySlot: make(chan struct{}, 1), sleep: sleepCtx}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -156,19 +156,19 @@ func repoNames(raw string) (string, string, error) {
 
 // Close removes the clone directory when the store created it (an unset
 // CloneConfig.Dir).
-func (c *GitHubStore) Close() error {
+func (c *GitStore) Close() error {
 	return c.clone.Close()
 }
 
 // Invalidate makes the next read check the gitops remote at once, whatever
 // the time since the last check: after a push to the gitops repo.
-func (c *GitHubStore) Invalidate() {
+func (c *GitStore) Invalidate() {
 	c.clone.invalidate()
 }
 
 // observe records the duration since start of the gitops operation op, which
 // ended with err.
-func (c *GitHubStore) observe(op string, start time.Time, err error) {
+func (c *GitStore) observe(op string, start time.Time, err error) {
 	result := "ok"
 	if err != nil {
 		result = "error"
@@ -180,7 +180,7 @@ func (c *GitHubStore) observe(op string, start time.Time, err error) {
 // validated service catalog (the keys of its services mapping, with each
 // service's repo and branch) and `preview` block. A malformed file is an
 // error.
-func (c *GitHubStore) FetchServiceCatalog(ctx context.Context) (*catalog.Catalog, error) {
+func (c *GitStore) FetchServiceCatalog(ctx context.Context) (*catalog.Catalog, error) {
 	cat, _, err := c.FetchServiceCatalogSHA(ctx)
 	return cat, err
 }
@@ -189,7 +189,7 @@ func (c *GitHubStore) FetchServiceCatalog(ctx context.Context) (*catalog.Catalog
 // badil.yaml it read on the default branch. When the file was read but its
 // content can't be parsed, the SHA is returned with the error; it is "" when
 // the file could not be read.
-func (c *GitHubStore) FetchServiceCatalogSHA(ctx context.Context) (*catalog.Catalog, string, error) {
+func (c *GitStore) FetchServiceCatalogSHA(ctx context.Context) (*catalog.Catalog, string, error) {
 	raw, sha, err := c.clone.readFile(ctx, configFile)
 	if err != nil {
 		return nil, "", err
@@ -198,8 +198,8 @@ func (c *GitHubStore) FetchServiceCatalogSHA(ctx context.Context) (*catalog.Cata
 	return cat, sha, err
 }
 
-// FullName returns the gitops repo's repository path, owner/repo on GitHub.
-func (c *GitHubStore) FullName() string {
+// FullName returns the gitops repository's path, repoURL's path of any depth.
+func (c *GitStore) FullName() string {
 	return c.fullName
 }
 
@@ -211,13 +211,13 @@ const configFile = "badil.yaml"
 
 // ListPreviews returns the sorted names of the directories under previews/,
 // all of them. A missing previews/ directory yields an empty slice.
-func (c *GitHubStore) ListPreviews(ctx context.Context) ([]string, error) {
+func (c *GitStore) ListPreviews(ctx context.Context) ([]string, error) {
 	return c.clone.listDirs(ctx, previewsDir)
 }
 
 // ListPreviewFiles returns the sorted slugs of the previews whose
 // previews/<slug>/values.yaml is in the gitops clone.
-func (c *GitHubStore) ListPreviewFiles(ctx context.Context) ([]string, error) {
+func (c *GitStore) ListPreviewFiles(ctx context.Context) ([]string, error) {
 	return c.clone.listPreviewFiles(ctx)
 }
 
@@ -229,7 +229,7 @@ func previewPath(slug string) string {
 // GetPreview reads previews/<slug>/values.yaml from the gitops clone and
 // returns the parsed values plus the file's blob SHA. Returns
 // lifecycle.ErrNotFound when the file does not exist.
-func (c *GitHubStore) GetPreview(ctx context.Context, slug string) (*preview.Values, string, error) {
+func (c *GitStore) GetPreview(ctx context.Context, slug string) (*preview.Values, string, error) {
 	raw, sha, err := c.clone.readFile(ctx, previewPath(slug))
 	if err != nil {
 		return nil, "", err
@@ -252,7 +252,7 @@ func parsePreview(slug string, raw []byte) (*preview.Values, error) {
 
 // gitopsRepoURL returns the git URL of the gitops repo written into the
 // preview files.
-func (c *GitHubStore) gitopsRepoURL() string {
+func (c *GitStore) gitopsRepoURL() string {
 	return c.repoURL
 }
 

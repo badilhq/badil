@@ -35,6 +35,8 @@ type pushForge struct {
 
 func (f *pushForge) ParseWebhook(*http.Request) (forge.Event, error) { return f.event, nil }
 
+func (*pushForge) Name() string { return "github" }
+
 func (*pushForge) GetPullRequest(context.Context, string, int) (*forge.PullRequest, error) {
 	return nil, errUnexpected
 }

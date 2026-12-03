@@ -2,11 +2,7 @@ package github_test
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,13 +11,13 @@ import (
 	gh "github.com/google/go-github/v71/github"
 
 	"github.com/badilhq/badil/internal/fakegithub"
-	"github.com/badilhq/badil/internal/github"
+	"github.com/badilhq/badil/internal/forge/github"
 )
 
-// TestCommitIdentity checks the identity is the App's bot, read with the App
+// TestBotIdentity checks the identity is the App's bot, read with the App
 // JWT client for GET /app and the installation client for the bot user, and
 // that a failed lookup is an error.
-func TestCommitIdentity(t *testing.T) {
+func TestBotIdentity(t *testing.T) {
 	var appAuth, userAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -47,14 +43,14 @@ func TestCommitIdentity(t *testing.T) {
 		return c
 	}
 
-	id, err := github.CommitIdentity(
+	id, err := github.BotIdentity(
 		context.Background(),
 		client("app-jwt"),
 		client("installation"),
 		"https://github.com",
 	)
 	if err != nil {
-		t.Fatalf("CommitIdentity: %v", err)
+		t.Fatalf("BotIdentity: %v", err)
 	}
 	want := github.Identity{
 		Name:  "badil-dev[bot]",
@@ -67,14 +63,14 @@ func TestCommitIdentity(t *testing.T) {
 		t.Errorf("auth = %q, %q; want the App JWT for /app and the installation for the user", appAuth, userAuth)
 	}
 
-	id, err = github.CommitIdentity(
+	id, err = github.BotIdentity(
 		context.Background(),
 		client("app-jwt"),
 		client("installation"),
 		"http://gitea.local:3000",
 	)
 	if err != nil {
-		t.Fatalf("CommitIdentity on gitea.local: %v", err)
+		t.Fatalf("BotIdentity on gitea.local: %v", err)
 	}
 	if want := "348525889+badil-dev[bot]@users.noreply.gitea.local"; id.Email != want {
 		t.Errorf("email on GITHUB_URL http://gitea.local:3000 = %q, want %q", id.Email, want)
@@ -83,16 +79,17 @@ func TestCommitIdentity(t *testing.T) {
 	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
-	if _, err = github.CommitIdentity(
+	if _, err = github.BotIdentity(
 		context.Background(), client("app-jwt"), client("installation"), "https://github.com",
 	); err == nil {
-		t.Error("CommitIdentity with GET /app failing = nil error, want one")
+		t.Error("BotIdentity with GET /app failing = nil error, want one")
 	}
 }
 
-// TestCommitIdentity_Mock checks the identity against the mock GitHub server,
-// with the App and installation clients on its API base: the mock App's bot
-// and an email on the web URL's host name, without its port.
+// TestCommitIdentity_Mock checks the forge's commit identity against the
+// mock GitHub server, with the App and installation clients on its API base:
+// the mock App's bot and an email on the web URL's host name, without its
+// port.
 func TestCommitIdentity_Mock(t *testing.T) {
 	const webURL = "http://git.local:3000"
 	mock := httptest.NewServer(fakegithub.New(fakegithub.Config{
@@ -100,29 +97,16 @@ func TestCommitIdentity_Mock(t *testing.T) {
 		InstallationID: 1, AppSlug: "badil-mock", BotUserID: 1,
 	}).Handler())
 	t.Cleanup(mock.Close)
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	f, err := github.NewFromSettings(mockSettings(t, mock, webURL, 1))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewFromSettings: %v", err)
 	}
-	app, err := github.NewApp(github.AppConfig{
-		AppID:      1,
-		PrivateKey: pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}),
-		APIURL:     mock.URL + "/api/v3/",
-	})
-	if err != nil {
-		t.Fatalf("NewApp: %v", err)
-	}
-	id, err := github.CommitIdentity(
-		t.Context(),
-		app.Client(app.AppsTransport()),
-		app.Client(app.InstallationTransport(1)),
-		webURL,
-	)
+	name, email, err := f.CommitIdentity(t.Context())
 	if err != nil {
 		t.Fatalf("CommitIdentity: %v", err)
 	}
-	want := github.Identity{Name: "badil-mock[bot]", Email: "1+badil-mock[bot]@users.noreply.git.local"}
-	if id != want {
-		t.Errorf("identity = %+v, want %+v", id, want)
+	if name != "badil-mock[bot]" || email != "1+badil-mock[bot]@users.noreply.git.local" {
+		t.Errorf("identity = %q, %q; want %q, %q",
+			name, email, "badil-mock[bot]", "1+badil-mock[bot]@users.noreply.git.local")
 	}
 }

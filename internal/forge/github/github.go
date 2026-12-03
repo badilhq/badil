@@ -1,5 +1,7 @@
-// Package github implements forge.Forge and forge.WebhookParser over the
-// GitHub API, authenticated as the GitHub App installation.
+// Package github is the GitHub forge: forge.Provider over the GitHub API,
+// authenticated as a GitHub App installation, with the App, its webhook
+// signature, its startup check, its bot commit identity, the GitHub URL rules
+// and the GITHUB_* settings.
 package github
 
 import (
@@ -14,7 +16,6 @@ import (
 	gh "github.com/google/go-github/v71/github"
 
 	"github.com/badilhq/badil/internal/forge"
-	ghapp "github.com/badilhq/badil/internal/github"
 )
 
 // prCommentMarker is the HTML comment used as a sentinel for find-or-create
@@ -33,9 +34,9 @@ const maxListedFiles = 3000
 // installationID, and the repo and pull request URLs of its web URL.
 type Forge struct {
 	gh             *gh.Client
-	app            *ghapp.App
+	app            *App
 	installationID int64
-	// webURL is GITHUB_URL as the canonical base ghapp.ParseWebURL returns.
+	// webURL is GITHUB_URL as the canonical base ParseWebURL returns.
 	webURL string
 	// prURL matches a pull request URL of webURL: owner, repo and number.
 	prURL *regexp.Regexp
@@ -48,9 +49,9 @@ var _ forge.WebhookParser = (*Forge)(nil)
 // New returns the GitHub forge over client. Webhook deliveries are validated
 // with app and accepted only from the installation installationID. Repo and
 // pull request URLs are those of webURL (GITHUB_URL), which must pass
-// ghapp.ParseWebURL.
-func New(client *gh.Client, app *ghapp.App, installationID int64, webURL string) (*Forge, error) {
-	web, err := ghapp.ParseWebURL(webURL)
+// ParseWebURL.
+func New(client *gh.Client, app *App, installationID int64, webURL string) (*Forge, error) {
+	web, err := ParseWebURL(webURL)
 	if err != nil {
 		return nil, fmt.Errorf("GITHUB_URL %w", err)
 	}

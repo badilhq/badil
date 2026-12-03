@@ -68,6 +68,8 @@ Open the gitops repo on GitHub to confirm the commit landed on `main`, with `pr-
 
 ## Verify webhook plumbing
 
+badil receives the forge's deliveries on `POST /webhooks/<FORGE>`: `/webhooks/github` with the default `FORGE=github`.
+
 GitHub App settings → **Advanced** → **Recent Deliveries** → pick any → **Redeliver**. The server answers 200 and logs one line per event type (`webhook ping`, `webhook installation`, `webhook installation_repositories`, `webhook pull_request`, `webhook push`). `webhook pull_request` carries the neutral action (`opened`, `reopened`, `updated`, `closed`); a `pull_request` action badil does not act on logs `webhook pull_request ignored` with the GitHub action instead. `issue_comment` is handled too: a comment that is not a `/preview redeploy` command logs nothing, and the command logs `pr command`. Other event types log `unhandled webhook event` (or `webhook parse failed` if go-github doesn't know the type). A 401 means the webhook secret in `.env` doesn't match what GitHub has — fix on either side. A 403 means the delivery's installation is not `GITHUB_INSTALLATION_ID`: the `webhook installation rejected` log shows the received `installation_id`; compare it with the ID the App's install URL ends with (`/settings/installations/<ID>`).
 
 To exercise the handler without GitHub, sign the body yourself. The HMAC covers the exact body bytes, so use `printf '%s'` (no trailing newline), never `echo`:
@@ -188,7 +190,7 @@ rm /tmp/badil-mock.env
 | Deliveries return 404 on `POST /` (Recent Deliveries, or `http request … path=/ status=404` in the logs) | The App's webhook URL lacks `/webhooks/github` | In the App settings, set **Webhook URL** to `<base>/webhooks/github` |
 | `badil serve` exits with `github app check: GET /app: … 401 A JSON web token could not be decoded` | `GITHUB_APP_ID` and `dev.private-key.pem` don't match | Regenerate the private key from the App settings page and replace `dev.private-key.pem` |
 | `badil serve` exits with `github app check: installation <ID> token: … response status "404 Not Found" …` | The App is not installed, or `GITHUB_INSTALLATION_ID` is wrong | Install the App and take the ID from the install URL (`/settings/installations/<ID>`) |
-| `badil serve` fails with `GITHUB_APP_ID is required` | `.env` not sourced | `source .env` first, or use `make dev-serve` which sources for you |
+| `badil serve` fails with `GITOPS_REPO_URL is required` or `GITHUB_APP_ID is required` | `.env` not sourced | `source .env` first, or use `make dev-serve` which sources for you |
 | `badil serve` fails with `GITOPS_REPO_TOKEN is required` | `GITOPS_REPO_TOKEN` is not set in `.env` | Set it to a token with Contents write on the gitops repo |
 
 ## Appendix B — create the GitHub App

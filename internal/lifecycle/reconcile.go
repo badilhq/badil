@@ -69,7 +69,7 @@ const (
 	OutcomeFailed = "failed"
 )
 
-// ReconcileStore is the subset of store.GitHubStore used by ReconcilePR.
+// ReconcileStore is the subset of store.GitStore used by ReconcilePR.
 type ReconcileStore interface {
 	Applier
 	FetchServiceCatalog(ctx context.Context) (*catalog.Catalog, error)

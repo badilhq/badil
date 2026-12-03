@@ -42,7 +42,7 @@ func layerMap() map[string]placement {
 		module + "internal/store/storetest":         {layer: adapter, component: "store"},
 		module + "internal/forge/github":            {layer: adapter, component: "forge github"},
 		module + "internal/forge/github/githubtest": {layer: adapter, component: "forge github"},
-		module + "internal/github":                  {layer: adapter, component: "github"},
+		module + "internal/baseurl":                 {layer: adapter, component: "baseurl"},
 		module + "internal/namespace":               {layer: adapter, component: "namespace"},
 		module + "internal/status":                  {layer: adapter, component: "status"},
 		module + "internal/status/kube":             {layer: adapter, component: "status kube"},
@@ -67,12 +67,12 @@ func layerMap() map[string]placement {
 // components it may import.
 func allowedAdapterImports() map[string][]string {
 	return map[string][]string{
-		"forge github": {"github"},
+		"forge github": {"baseurl"},
 		"server":       {"api"},
 		"apiclient":    {"api"},
 		"status kube":  {"status"},
 		"expiry kube":  {"expiry"},
-		"config":       {"github"},
+		"config":       {"baseurl"},
 	}
 }
 

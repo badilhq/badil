@@ -193,7 +193,7 @@ type writeServer struct {
 	fake      *gitopsFake
 }
 
-func (s *writeServer) start(t *testing.T) *store.GitHubStore {
+func (s *writeServer) start(t *testing.T) *store.GitStore {
 	t.Helper()
 	s.fake = newFileFake(t, slugPath, s.files, s.conflicts, nil)
 	return s.fake.open(t)

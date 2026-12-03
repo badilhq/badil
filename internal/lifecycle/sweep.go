@@ -19,7 +19,7 @@ const (
 	ruleTTL   = "ttl"
 )
 
-// SweepStore is the subset of store.GitHubStore used by Sweep.
+// SweepStore is the subset of store.GitStore used by Sweep.
 type SweepStore interface {
 	Applier
 	ListPreviews(ctx context.Context) ([]string, error)

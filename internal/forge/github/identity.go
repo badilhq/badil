@@ -14,13 +14,13 @@ type Identity struct {
 	Name, Email string
 }
 
-// CommitIdentity returns the GitHub App's bot as the author and committer of
+// BotIdentity returns the GitHub App's bot as the author and committer of
 // the gitops commits: name <slug>[bot] and email
 // <id>+<slug>[bot]@users.noreply.<host>, where host is the host name of
 // githubURL (GITHUB_URL) without its port, the slug comes from GET /app with
 // appClient (the App JWT) and the bot user id from GET /users/<slug>[bot]
 // with installClient (the installation).
-func CommitIdentity(
+func BotIdentity(
 	ctx context.Context, appClient, installClient *gh.Client, githubURL string,
 ) (Identity, error) {
 	web, err := url.Parse(githubURL)

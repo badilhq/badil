@@ -5,25 +5,30 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 
+	"github.com/badilhq/badil/internal/baseurl"
 	"github.com/badilhq/badil/internal/catalog"
-	"github.com/badilhq/badil/internal/github"
 )
 
-// DefaultGitHubURL is GITHUB_URL when it is unset.
-const DefaultGitHubURL = "https://github.com"
+// ForgeGitHub is the FORGE value of GitHub, the default.
+const ForgeGitHub = "github"
 
-// Config holds all application configuration.
+// forges returns the accepted FORGE values.
+func forges() []string {
+	return []string{ForgeGitHub}
+}
+
+// Config holds the forge-neutral configuration and the forge's name. The
+// forge's own settings are read by its package.
 type Config struct {
-	AppID          int64
-	PrivateKey     []byte
-	WebhookSecret  string
-	InstallationID int64
+	// Forge is the forge badil serves (FORGE), one of forges.
+	Forge string
 	// GitOpsRepoURL is the http(s) clone URL of the gitops repo.
 	GitOpsRepoURL string
 	// GitOpsRepoUsername is the basic-auth username of GitOpsRepoToken, ""
@@ -32,7 +37,7 @@ type Config struct {
 	// GitOpsRepoToken authenticates the git calls to the gitops repo.
 	GitOpsRepoToken string
 	// GitOpsCommitName and GitOpsCommitEmail are the author and committer of
-	// the gitops commits, both "" for the GitHub App's bot.
+	// the gitops commits, both "" for badil's identity on the forge.
 	GitOpsCommitName  string
 	GitOpsCommitEmail string
 	// GitOpsSigningKey signs the gitops commits, nil when they are unsigned.
@@ -55,31 +60,12 @@ type Config struct {
 	// GitOpsCloneDir is the directory of the gitops repo clone, "" for a
 	// temporary directory of the process.
 	GitOpsCloneDir string
-	// GitHubURL is the web base of the GitHub host (GITHUB_URL), the
-	// canonical base github.ParseWebURL returns.
-	GitHubURL string
-	// GitHubAPIURL is the API base of the GitHub host (GITHUB_API_URL).
-	GitHubAPIURL string
 }
 
-// Load reads configuration from environment variables and validates it.
+// Load reads the forge-neutral configuration and FORGE from environment
+// variables and validates it.
 func Load() (*Config, error) {
-	appID, err := requireEnvInt64("GITHUB_APP_ID")
-	if err != nil {
-		return nil, err
-	}
-
-	privateKey, err := LoadPrivateKey()
-	if err != nil {
-		return nil, err
-	}
-
-	webhookSecret, err := requireEnv("GITHUB_WEBHOOK_SECRET")
-	if err != nil {
-		return nil, err
-	}
-
-	installationID, err := requireEnvInt64("GITHUB_INSTALLATION_ID")
+	forgeName, err := loadForge()
 	if err != nil {
 		return nil, err
 	}
@@ -112,16 +98,8 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
-	githubURL, githubAPIURL, err := LoadGitHubURLs()
-	if err != nil {
-		return nil, err
-	}
-
 	return &Config{
-		AppID:              appID,
-		PrivateKey:         privateKey,
-		WebhookSecret:      webhookSecret,
-		InstallationID:     installationID,
+		Forge:              forgeName,
 		GitOpsRepoURL:      gitOpsRepoURL,
 		GitOpsRepoUsername: os.Getenv("GITOPS_REPO_USERNAME"),
 		GitOpsRepoToken:    token,
@@ -134,9 +112,20 @@ func Load() (*Config, error) {
 		MetricsAddr:        metricsAddr,
 		StatusToken:        os.Getenv("BADIL_STATUS_TOKEN"),
 		GitOpsCloneDir:     os.Getenv("GITOPS_CLONE_DIR"),
-		GitHubURL:          githubURL,
-		GitHubAPIURL:       githubAPIURL,
 	}, nil
+}
+
+// loadForge reads FORGE: unset or empty is ForgeGitHub, any other value
+// must be one of forges.
+func loadForge() (string, error) {
+	name := os.Getenv("FORGE")
+	if name == "" {
+		return ForgeGitHub, nil
+	}
+	if !slices.Contains(forges(), name) {
+		return "", fmt.Errorf("FORGE must be one of: %s, got %q", strings.Join(forges(), ", "), name)
+	}
+	return name, nil
 }
 
 // loadCommitSigning reads GITOPS_COMMIT_NAME and GITOPS_COMMIT_EMAIL, set
@@ -198,34 +187,11 @@ func parseSigningKey(armored, email string) (*openpgp.Entity, error) {
 	return nil, fmt.Errorf("GITOPS_COMMIT_EMAIL %s is not an identity of GITOPS_SIGNING_KEY", email)
 }
 
-// LoadGitHubURLs reads and validates GITHUB_URL (github.ParseWebURL, default
-// DefaultGitHubURL) and GITHUB_API_URL (github.ValidateAPIURL, default
-// github.DefaultAPIURL); unset or empty means the default. It returns the web
-// base as the canonical base github.ParseWebURL returns, and the API base as
-// set.
-func LoadGitHubURLs() (string, string, error) {
-	webURL := DefaultGitHubURL
-	if raw := os.Getenv("GITHUB_URL"); raw != "" {
-		var err error
-		if webURL, err = github.ParseWebURL(raw); err != nil {
-			return "", "", fmt.Errorf("GITHUB_URL %w", err)
-		}
-	}
-	apiURL := github.DefaultAPIURL
-	if raw := os.Getenv("GITHUB_API_URL"); raw != "" {
-		if err := github.ValidateAPIURL(raw); err != nil {
-			return "", "", fmt.Errorf("GITHUB_API_URL %w", err)
-		}
-		apiURL = raw
-	}
-	return webURL, apiURL, nil
-}
-
-// validateRepoURL checks raw is a base URL github.ParseBaseURL accepts, with
+// validateRepoURL checks raw is a base URL baseurl.ParseBaseURL accepts, with
 // a path catalog.RepoFullName accepts. Its error reads after the setting's name.
 func validateRepoURL(raw string) error {
-	u, err := github.ParseBaseURL(raw)
-	if errors.Is(err, github.ErrUserInfo) {
+	u, err := baseurl.ParseBaseURL(raw)
+	if errors.Is(err, baseurl.ErrUserInfo) {
 		return errors.New("must not contain credentials: set GITOPS_REPO_TOKEN")
 	}
 	if err != nil {
@@ -270,32 +236,4 @@ func requireEnv(key string) (string, error) {
 		return "", fmt.Errorf("%s is required", key)
 	}
 	return v, nil
-}
-
-func requireEnvInt64(key string) (int64, error) {
-	s, err := requireEnv(key)
-	if err != nil {
-		return 0, err
-	}
-	v, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
-	}
-	return v, nil
-}
-
-// LoadPrivateKey reads the GitHub App PEM from GITHUB_PRIVATE_KEY_PATH or,
-// falling back, from inline GITHUB_PRIVATE_KEY.
-func LoadPrivateKey() ([]byte, error) {
-	if path := os.Getenv("GITHUB_PRIVATE_KEY_PATH"); path != "" {
-		data, err := os.ReadFile(path) //nolint:gosec // path from trusted env var
-		if err != nil {
-			return nil, fmt.Errorf("reading private key file: %w", err)
-		}
-		return data, nil
-	}
-	if raw := os.Getenv("GITHUB_PRIVATE_KEY"); raw != "" {
-		return []byte(raw), nil
-	}
-	return nil, errors.New("GITHUB_PRIVATE_KEY or GITHUB_PRIVATE_KEY_PATH is required")
 }

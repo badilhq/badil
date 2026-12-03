@@ -78,7 +78,7 @@ func (f *gitopsFake) pushCount() int {
 }
 
 // open returns a store over f.
-func (f *gitopsFake) open(t *testing.T, opts ...store.Option) *store.GitHubStore {
+func (f *gitopsFake) open(t *testing.T, opts ...store.Option) *store.GitStore {
 	t.Helper()
 	f.remote.OnPush(f.beforePush)
 	return openStore(t, f.remote.URL(), opts...)
@@ -87,7 +87,7 @@ func (f *gitopsFake) open(t *testing.T, opts ...store.Option) *store.GitHubStore
 // openStore returns a store of acme/gitops (storetest.GitopsURL) that clones
 // remoteURL into its own temporary directory, removed at the end of the test,
 // and does not wait between Apply's attempts.
-func openStore(t *testing.T, remoteURL string, opts ...store.Option) *store.GitHubStore {
+func openStore(t *testing.T, remoteURL string, opts ...store.Option) *store.GitStore {
 	t.Helper()
 	st, err := store.Open(
 		context.Background(), store.CloneConfig{URL: remoteURL}, storetest.Identity,
@@ -106,7 +106,7 @@ func openStore(t *testing.T, remoteURL string, opts ...store.Option) *store.GitH
 }
 
 // readStore returns a store over a remote holding files.
-func readStore(t *testing.T, files map[string]string, opts ...store.Option) (*store.GitHubStore, *storetest.Remote) {
+func readStore(t *testing.T, files map[string]string, opts ...store.Option) (*store.GitStore, *storetest.Remote) {
 	t.Helper()
 	remote := newRemote(t, files)
 	return openStore(t, remote.URL(), opts...), remote
@@ -114,7 +114,7 @@ func readStore(t *testing.T, files map[string]string, opts ...store.Option) (*st
 
 // apply runs change on c as one operation of kind.
 func apply(
-	c *store.GitHubStore, kind string, change func(lifecycle.Tree) (lifecycle.Summary, error),
+	c *store.GitStore, kind string, change func(lifecycle.Tree) (lifecycle.Summary, error),
 ) (lifecycle.Result, error) {
 	return c.Apply(context.Background(), lifecycle.Op{Kind: kind, Change: change})
 }
