@@ -44,7 +44,7 @@ The manual trigger: it pins one service of a preview at a commit.
 - **Errors:**
   - `400 {"error": "invalid pr_number: <value>"}`: `pr_number` is not a positive integer, checked with the body before the service.
   - `400 {"error": "service <service> repo is not a repository of the forge"}`: the service's `repo` in `badil.yaml` is not a repository URL of the forge.
-  - `404 {"error": "pull request <owner>/<repo>#<n> not found"}`: the service's repository has no PR `pr_number`.
+  - `404 {"error": "pull request <repo path>#<n> not found"}`: the service's repository has no PR `pr_number`.
   - `502 {"error": "read pull request: <error>"}`: the PR cannot be read; logged `deploy failed` with `op` `read pull request`.
   - `409 {"error": "preview limit (<max>) reached"}` when `preview.maxPreviews` is reached and `previews/<slug>/` does not exist. `409 {"error": "namespace <slug> exists and is not a preview"}` when `previews/<slug>/` does not exist and the namespace `<slug>` exists without the preview label; `502 {"error": "namespace check failed: <error>"}` when that namespace cannot be read. A write the gitops remote refused for badil's credentials answers 502.
 
@@ -131,7 +131,7 @@ Lists the previews, read from badil's clone of the gitops repo and its status me
 | `expiresAt` | `updatedAt` plus `CLEANUP_TTL`, only when `badil serve` runs the in-server sweep with a TTL (`CLEANUP_INTERVAL` and `CLEANUP_TTL` set); omitted for a preview listed in `preview.keep` |
 | `services` | one item per service entry, then per dependency entry, in file order |
 | `services[].name`, `kind` | the entry's name, and `service` or `dependency` |
-| `services[].pinned` | a pinned entry only: its `commitSha`, the PR of its `metadata.pr-url` (`repo` as `owner/repo`, `number`, `url`) and `metadata.pr-author` |
+| `services[].pinned` | a pinned entry only: its `commitSha`, the PR of its `metadata.pr-url` (`repo`, its repository path such as `acme/backend-1`, `number`, `url`) and `metadata.pr-author` |
 | `services[].branch` | services only: the branch it tracks |
 | `services[].url` | an entry with a `host` only: the same link as the PR comment |
 | `services[].status` | the latest [status](#post-webhooksstatus) recorded, or `unknown` |
@@ -150,10 +150,11 @@ Returns one preview, as `GET /v1/previews` does.
 Waits for a PR's preview to be ready, by long poll: badil holds the request for at most 25s and answers its state. A client asks again until the state is final. [`badil wait`](#badil-wait) does that loop.
 
 - **Availability and auth:** as [`GET /v1/previews`](#get-v1previews).
-- **Request:** query `repo=<owner>/<repo>`, `pr=<number>` and, optionally, `sha=<sha>`, full or a prefix. Without `sha`, the PR's current pin defines the SHA.
+- **Request:** query `repo=<repo path>`, the PR's repository path (`owner/repo` on GitHub), `pr=<number>` and, optionally, `sha=<sha>`, full or a prefix. Without `sha`, the PR's current pin defines the SHA.
 - **Response:** 200 with the [wait response](#wait-response).
 - **Errors:**
-  - 400 `{"error": "<message>"}` when `repo` or `pr` is missing, `pr` is not a positive integer, or `repo` is not `owner/repo`;
+  - 400 `{"error": "<message>"}` when `repo` or `pr` is missing, or `pr` is not a positive integer;
+  - 400 `{"error": "repo must be a repository path (owner/repo or group/.../repo)"}` when `repo` is not two or more non-empty segments separated by `/`;
   - 503 as `GET /v1/previews`, at the first evaluation or any later one.
 
 ### Wait states
@@ -177,7 +178,7 @@ The state of a PR is decided in this order:
    - `failed`, reason `reconcile failed`, after a failed reconcile: nothing retries it before the next event or [catch-up](EVENTS.md#catch-up) run, so re-run the CI job or push to reconcile again.
 
    Any other outcome decides nothing. An event for a label that is not a preview label (skip reason `other label`) does not replace the latest outcome.
-3. `pending` when no preview has an entry whose `metadata.pr-url` names the PR (owner and repo in any letter case) and, with `sha`, whose `commitSha` matches it.
+3. `pending` when no preview has an entry whose `metadata.pr-url` names the PR (its repository path in any letter case) and, with `sha`, whose `commitSha` matches it.
 4. The state of the wait set in that preview: `failed`, reason `<service> is <status> at <revision>`, when an entry is failed; `ready` when every entry is ready; `progressing` otherwise.
 
 badil keeps the latest reconcile outcome of each PR in memory only. After a restart, [catch-up](EVENTS.md#catch-up) reconciles each open labelled PR not pinned at head, and records `not labeled` and `fork pr` for the other open PRs of the catalog's repos, unless the PR's outcome was recorded after catch-up started listing its repo; until then, a refused PR reads `pending`.
@@ -216,6 +217,8 @@ Waits for a preview to be ready, by long poll, as [`GET /v1/wait`](#get-v1wait).
 badil wait --server https://badil.example.com --token "$BADIL_READ_TOKEN" --repo acme/front --pr 42 --sha "$SHA"
 badil wait --slug feature-pricing   # with BADIL_SERVER and BADIL_TOKEN set
 ```
+
+`--repo` is the PR's repository path, e.g. `acme/front`.
 
 Reaching `/v1` through the chart's Ingress needs `ingress.api: true`.
 
