@@ -42,7 +42,7 @@ func newTeardownServer(t *testing.T, fg *fakeGitops, cfg app.Config, opts ...Opt
 // feature/add-pricing.
 func prEvent(action string) forge.Event {
 	return forge.Event{
-		Name: "pull_request",
+		Name: forge.EventPullRequest,
 		Kind: forge.KindPullRequest,
 		PullRequest: forge.PullRequestEvent{
 			Repo:    "acme/backend-1",
@@ -64,7 +64,7 @@ func closedPR() *forge.PullRequest {
 // closeAndWait delivers a closed event and waits for the background teardown.
 func closeAndWait(t *testing.T, s *Server) {
 	t.Helper()
-	s.handlePullRequest(context.Background(), prEvent("closed"))
+	s.handlePullRequest(context.Background(), prEvent(forge.ActionClosed))
 	if err := s.app.WaitBackground(context.Background()); err != nil {
 		t.Fatalf("WaitBackground: %v", err)
 	}
@@ -105,7 +105,7 @@ func assertTeardownAttrs(t *testing.T, attrs map[string]slog.Value) {
 func TestTeardown_ClosedStartsTeardown(t *testing.T) {
 	fg := &fakeGitops{pr: closedPR(), previews: pinnedAt(teardownSlug)}
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	s.handlePullRequest(context.Background(), prEvent("closed"))
+	s.handlePullRequest(context.Background(), prEvent(forge.ActionClosed))
 	if err := s.app.WaitBackground(context.Background()); err != nil {
 		t.Fatalf("WaitBackground: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestTeardown_ClosedStartsTeardown(t *testing.T) {
 func TestTeardown_OpenedStartsNoTeardown(t *testing.T) {
 	fg := &fakeGitops{}
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	s.handlePullRequest(context.Background(), prEvent("opened"))
+	s.handlePullRequest(context.Background(), prEvent(forge.ActionOpened))
 	if err := s.app.WaitBackground(context.Background()); err != nil {
 		t.Fatalf("WaitBackground: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestTeardown_RunsInBackground(t *testing.T) {
 
 	returned := make(chan struct{})
 	go func() {
-		s.handlePullRequest(context.Background(), prEvent("closed"))
+		s.handlePullRequest(context.Background(), prEvent(forge.ActionClosed))
 		close(returned)
 	}()
 	select {
@@ -321,7 +321,7 @@ func TestTeardown_ClosedEmptyBranchSlugWithNamedLabel(t *testing.T) {
 	pr.HeadRef = "---"
 	fg := &fakeGitops{badilYAML: servicesWithPreview, pr: pr, previews: pinnedAt("pricing")}
 	s, _ := newTeardownServer(t, fg, app.Config{})
-	ev := prEvent("closed")
+	ev := prEvent(forge.ActionClosed)
 	ev.PullRequest.HeadRef = "---"
 	ev.PullRequest.Labels = []string{"preview:pricing"}
 	s.handlePullRequest(context.Background(), ev)
@@ -340,7 +340,7 @@ func TestTeardown_ClosedEmptyBranchSlugWithNamedLabel(t *testing.T) {
 func TestTeardown_ClosedWithoutSlugSkipped(t *testing.T) {
 	fg := &fakeGitops{pr: closedPR()}
 	s, capture := newTeardownServer(t, fg, app.Config{})
-	ev := prEvent("closed")
+	ev := prEvent(forge.ActionClosed)
 	ev.PullRequest.HeadRef = "---"
 	ev.PullRequest.Labels = []string{"preview", "preview:---"}
 	s.handlePullRequest(context.Background(), ev)

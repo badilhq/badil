@@ -37,7 +37,7 @@ const fetchedSHA = "fe7c4ed0000000000000000000000000000000ff"
 // (projected on the catalog) and raw. It is made on the first api call, and
 // kept by the next ones. FetchServiceCatalog fails with catalogErr when set.
 // GetPullRequest returns pr, unless prErr is set; ListChangedFiles returns
-// files, unless filesErr is set. ListOpenPullRequests returns, for
+// files, complete unless filesIncomplete is set, unless filesErr is set. ListOpenPullRequests returns, for
 // "owner/repo", openPRs, unless listErrs holds an error for it; listed logs
 // the repos listed, in order. Each push first runs beforePush when set,
 // whose error fails the push. calls logs, in order, "files", "apply",
@@ -57,9 +57,11 @@ type reconcileFake struct {
 	maxPreviews int
 	files       []forge.ChangedFile
 	filesErr    error
-	beforePush  func(*storetest.Remote) error
-	openPRs     map[string][]forge.PullRequest
-	listErrs    map[string]error
+	// filesIncomplete makes the files listing incomplete.
+	filesIncomplete bool
+	beforePush      func(*storetest.Remote) error
+	openPRs         map[string][]forge.PullRequest
+	listErrs        map[string]error
 	// labelEvents are the PR's labeled events, oldest first; nil means one
 	// per label of pr, added by its author.
 	labelEvents []labelEvent
@@ -109,12 +111,12 @@ func (f *reconcileFake) badilYAML() string {
 	return badil
 }
 
-func (f *reconcileFake) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, error) {
+func (f *reconcileFake) ListChangedFiles(context.Context, string, int) ([]forge.ChangedFile, bool, error) {
 	f.calls = append(f.calls, "files")
 	if f.filesErr != nil {
-		return nil, f.filesErr
+		return nil, false, f.filesErr
 	}
-	return f.files, nil
+	return f.files, !f.filesIncomplete, nil
 }
 
 func (f *reconcileFake) ListOpenPullRequests(_ context.Context, repo string) ([]forge.PullRequest, error) {
@@ -211,15 +213,38 @@ func (f *reconcileFake) teardownAPI(t *testing.T) lifecycle.TeardownAPI {
 	return lifecycle.TeardownAPI{Store: f, Forge: f, Recorder: f, FanOut: f.fanOut}
 }
 
-// event builds a reconcile event for acme/<repo>#42 whose payload carries
-// labels.
-func event(action, repo, label string, labels ...string) lifecycle.Event {
+// event builds a reconcile event of action for acme/<repo>#42 whose payload
+// carries labels.
+func event(action, repo string, labels ...string) lifecycle.Event {
 	return lifecycle.Event{
 		Target: lifecycle.Target{Repo: "acme/" + repo, Number: 42},
 		Action: action,
-		Label:  label,
 		Labels: labels,
 	}
+}
+
+// labelAdded is the updated event of acme/<repo>#42 adding label, whose
+// payload carries labels.
+func labelAdded(repo, label string, labels ...string) lifecycle.Event {
+	ev := event(forge.ActionUpdated, repo, labels...)
+	ev.LabelsAdded = []string{label}
+	return ev
+}
+
+// labelRemoved is the updated event of acme/<repo>#42 removing label, whose
+// payload carries labels.
+func labelRemoved(repo, label string, labels ...string) lifecycle.Event {
+	ev := event(forge.ActionUpdated, repo, labels...)
+	ev.LabelsRemoved = []string{label}
+	return ev
+}
+
+// newHead is the updated event of acme/<repo>#42 with a new head, whose
+// payload carries labels.
+func newHead(repo string, labels ...string) lifecycle.Event {
+	ev := event(forge.ActionUpdated, repo, labels...)
+	ev.NewHead = true
+	return ev
 }
 
 // fetchedPR is the PR acme/<repo>#42 as read from GitHub.
@@ -272,7 +297,7 @@ const front42 = "https://github.com/acme/front/pull/42"
 func TestReconcile_LabeledDeploysFetchedHead(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("front", true, "bug", "Preview")}
-	ev := event("labeled", "front", "preview", "preview")
+	ev := labelAdded("front", "preview", "preview")
 	lifecycle.ReconcilePR(context.Background(), f.api(t), ev)
 
 	c := f.assertOneCommit(t, "chore(preview): deploy acme/front#42 to feature-pricing",
@@ -311,7 +336,7 @@ func TestReconcile_LabeledButFetchedUnlabeledTearsDown(t *testing.T) {
 		pr:       fetchedPR("front", true, "bug"),
 		previews: map[string]*preview.Values{"feature-pricing": values(pinnedBy("front", front42))},
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview", "preview"))
 
 	c := f.assertOneCommit(t, "chore(preview): unpin acme/front#42 from feature-pricing", "feature-pricing: delete")
 	want := []teardownCall{{slug: "feature-pricing", owner: "acme", repo: "front", number: 42}}
@@ -334,7 +359,7 @@ func TestReconcile_UnlabeledClosedTearsDownAsClosed(t *testing.T) {
 			pinnedBy("api", "https://github.com/acme/monorepo/pull/7"), pinnedBy("front", front42),
 		)},
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("unlabeled", "front", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelRemoved("front", "preview"))
 
 	c := f.assertOneCommit(t, "chore(preview): unpin acme/front#42 from feature-pricing",
 		"feature-pricing: unpin front")
@@ -365,7 +390,7 @@ func TestReconcile_ClosedTearsDownOutsideCatalogAndForks(t *testing.T) {
 			if tc.fork {
 				f.pr.HeadRepo = "octocat/" + tc.repo
 			}
-			lifecycle.ReconcilePR(context.Background(), f.api(t), event("closed", tc.repo, ""))
+			lifecycle.ReconcilePR(context.Background(), f.api(t), event("closed", tc.repo))
 
 			want := []teardownCall{{slug: "feature-pricing", owner: "acme", repo: tc.repo, number: 42}}
 			if got := teardownsLogged(capture); !slices.Equal(got, want) {
@@ -378,7 +403,7 @@ func TestReconcile_ClosedTearsDownOutsideCatalogAndForks(t *testing.T) {
 func TestReconcile_TwoServicesInCatalogOrder(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("monorepo", true, "preview")}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "monorepo", "preview", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("monorepo", "preview", "preview"))
 
 	f.assertOneCommit(t, "chore(preview): deploy acme/monorepo#42 to feature-pricing",
 		"feature-pricing: pin api@fe7c4ed", "feature-pricing: pin worker@fe7c4ed")
@@ -394,7 +419,7 @@ func TestReconcile_TwoServicesInCatalogOrder(t *testing.T) {
 func TestReconcile_SynchronizeOnLabeledPRDeploys(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("front", true, "preview")}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("synchronize", "front", "", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), newHead("front", "preview"))
 
 	if got := deployedLogged(capture); !slices.Equal(got, []string{"feature-pricing/front"}) {
 		t.Errorf("deployed = %v, want [front]", got)
@@ -407,14 +432,14 @@ func TestReconcile_PayloadGuards(t *testing.T) {
 		ev     lifecycle.Event
 		reason string
 	}{
-		{"opened without the label", event("opened", "front", "", "bug"), "not labeled"},
-		{"reopened without the label", event("reopened", "front", ""), "not labeled"},
-		{"synchronize without the label", event("synchronize", "front", ""), "not labeled"},
-		{"labeled with another label", event("labeled", "front", "bug", "bug", "preview"), "other label"},
-		{"unlabeled another label", event("unlabeled", "front", "bug", "preview"), "other label"},
-		{"repo not in catalog", event("labeled", "unknown", "preview", "preview"), "repo not in catalog"},
-		{"labeled with an empty named label", event("labeled", "front", "preview:", "preview:"), "other label"},
-		{"opened with an empty named label", event("opened", "front", "", "preview:--"), "not labeled"},
+		{"opened without the label", event("opened", "front", "bug"), "not labeled"},
+		{"reopened without the label", event("reopened", "front"), "not labeled"},
+		{"synchronize without the label", newHead("front"), "not labeled"},
+		{"labeled with another label", labelAdded("front", "bug", "bug", "preview"), "other label"},
+		{"unlabeled another label", labelRemoved("front", "bug", "preview"), "other label"},
+		{"repo not in catalog", labelAdded("unknown", "preview", "preview"), "repo not in catalog"},
+		{"labeled with an empty named label", labelAdded("front", "preview:", "preview:"), "other label"},
+		{"opened with an empty named label", event("opened", "front", "preview:--"), "not labeled"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -439,7 +464,7 @@ func TestReconcile_PayloadGuards(t *testing.T) {
 func TestReconcile_LabelMatchIsCaseInsensitive(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("front", true, "PREVIEW")}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "Preview", "Preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "Preview", "Preview"))
 
 	if got := deployedLogged(capture); len(got) != 1 {
 		t.Errorf("deployed = %v, want one", got)
@@ -450,7 +475,7 @@ func TestReconcile_ForkPRSkipped(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("front", true, "preview")}
 	f.pr.HeadRepo = "octocat/front"
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview", "preview"))
 
 	f.assertNothingPushed(t)
 	if td := teardownsLogged(capture); len(td) != 0 {
@@ -469,7 +494,7 @@ func TestReconcile_DeployCommentFailureLogged(t *testing.T) {
 		pr:      fetchedPR("monorepo", true, "preview"),
 		fanErr:  errors.New("comment boom"),
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "monorepo", "preview", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("monorepo", "preview", "preview"))
 
 	comment := capture.find(slog.LevelWarn, "preview deploy comment failed")
 	if len(comment) != 1 || comment[0]["slug"].String() != "feature-pricing" ||
@@ -486,7 +511,7 @@ func TestReconcile_ExpiredContextFailsTheReconcile(t *testing.T) {
 	api := f.api(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	lifecycle.ReconcilePR(ctx, api, event("labeled", "monorepo", "preview", "preview"))
+	lifecycle.ReconcilePR(ctx, api, labelAdded("monorepo", "preview", "preview"))
 
 	f.assertNothingPushed(t)
 	failed := capture.find(slog.LevelError, "preview reconcile failed")
@@ -508,7 +533,7 @@ func TestReconcile_Errors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			capture := captureLogs(t)
-			lifecycle.ReconcilePR(context.Background(), tc.f.api(t), event("labeled", "front", "preview", "preview"))
+			lifecycle.ReconcilePR(context.Background(), tc.f.api(t), labelAdded("front", "preview", "preview"))
 
 			if len(tc.f.calls) != 0 || len(teardownsLogged(capture)) != 0 {
 				t.Errorf("calls = %v; want nothing", tc.f.calls)
@@ -535,7 +560,7 @@ func TestReconcile_PushFailure(t *testing.T) {
 		beforePush: func(*storetest.Remote) error { return errors.New("push boom") },
 	}
 	lifecycle.ReconcilePR(context.Background(), f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"))
+		labelAdded("front", "preview:pricing", "preview:pricing"))
 
 	f.assertNothingPushed(t)
 	if len(f.upserts) != 0 || len(f.fanOuts) != 0 {
@@ -568,9 +593,9 @@ func TestReconcile_OpLabels(t *testing.T) {
 	}{
 		{
 			"open labelled", fetchedPR("front", true, "preview"),
-			event("labeled", "front", "preview", "preview"), "deploy",
+			labelAdded("front", "preview", "preview"), "deploy",
 		},
-		{"closed", fetchedPR("front", false, "preview"), event("closed", "front", "", "preview"), "teardown"},
+		{"closed", fetchedPR("front", false, "preview"), event("closed", "front", "preview"), "teardown"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -632,7 +657,7 @@ func TestReconcile_MonorepoDeployOneCommit(t *testing.T) {
 		)},
 	}
 	lifecycle.ReconcilePR(context.Background(), f.api(t),
-		event("labeled", "monorepo", "preview:pricing", "preview:pricing"))
+		labelAdded("monorepo", "preview:pricing", "preview:pricing"))
 
 	c := f.assertOneCommit(t, "chore(preview): deploy acme/monorepo#42 to pricing, unpin from feature-pricing",
 		"feature-pricing: unpin api", "pricing: pin api@fe7c4ed", "pricing: pin worker@fe7c4ed")
@@ -666,7 +691,7 @@ func TestReconcile_TeardownOnRetriedTree(t *testing.T) {
 		}
 		return nil
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("closed", "front", ""))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), event("closed", "front"))
 
 	c := f.lastCommit(t)
 	if c.Subject() != "chore(preview): unpin acme/front#42 from feature-pricing" ||
@@ -693,13 +718,13 @@ func TestReconcilePR_HeadSHA(t *testing.T) {
 		{
 			name: "the read PR's head",
 			f:    &reconcileFake{pr: fetchedPR("front", true, "preview")},
-			ev:   event("synchronize", "front", "", "preview"),
+			ev:   newHead("front", "preview"),
 			want: lifecycle.ReconcileResult{Outcome: lifecycle.OutcomeDeployed, HeadSHA: fetchedSHA},
 		},
 		{
 			name: "the event's on a skip before the PR is read",
 			f:    &reconcileFake{pr: fetchedPR("front", true, "preview")},
-			ev:   event("synchronize", "front", ""),
+			ev:   newHead("front"),
 			want: lifecycle.ReconcileResult{
 				Outcome: lifecycle.OutcomeSkipped, Reason: lifecycle.NotLabeledReason, HeadSHA: payload,
 			},
@@ -707,7 +732,7 @@ func TestReconcilePR_HeadSHA(t *testing.T) {
 		{
 			name: "the event's on a repo outside the catalog",
 			f:    &reconcileFake{pr: fetchedPR("front", true, "preview")},
-			ev:   event("synchronize", "elsewhere", "", "preview"),
+			ev:   newHead("elsewhere", "preview"),
 			want: lifecycle.ReconcileResult{
 				Outcome: lifecycle.OutcomeSkipped, Reason: lifecycle.RepoNotInCatalogReason, HeadSHA: payload,
 			},
@@ -715,7 +740,7 @@ func TestReconcilePR_HeadSHA(t *testing.T) {
 		{
 			name: "the event's when the PR can't be read",
 			f:    &reconcileFake{prErr: errors.New("boom")},
-			ev:   event("synchronize", "front", "", "preview"),
+			ev:   newHead("front", "preview"),
 			want: lifecycle.ReconcileResult{Outcome: lifecycle.OutcomeFailed, HeadSHA: payload},
 		},
 	}

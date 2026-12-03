@@ -32,7 +32,7 @@ func (f *reconcileFake) setPreview(t *testing.T, slug string, vals preview.Value
 
 func TestReconcile_UnchangedDeployWritesNothing(t *testing.T) {
 	f := &reconcileFake{pr: fetchedPR("front", true, "preview")}
-	ev := event("labeled", "front", "preview", "preview")
+	ev := labelAdded("front", "preview", "preview")
 	capture := deployFirst(t, f, ev)
 	before := len(f.g.pushed())
 	lifecycle.ReconcilePR(context.Background(), f.api(t), ev)
@@ -55,7 +55,7 @@ func TestReconcile_UnchangedDeployWritesNothing(t *testing.T) {
 	skipped := capture.find(slog.LevelInfo, "preview reconcile skipped")
 	if len(skipped) != 1 || skipped[0]["reason"].String() != "already deployed" ||
 		skipped[0]["repo"].String() != "acme/front" || skipped[0]["pr_number"].Int64() != 42 ||
-		skipped[0]["action"].String() != "labeled" {
+		skipped[0]["action"].String() != "updated" {
 		t.Errorf("preview reconcile skipped logs = %v", skipped)
 	}
 	assertMetrics(t, f.Metrics, map[string]float64{
@@ -67,7 +67,7 @@ func TestReconcile_UnchangedDeployWritesNothing(t *testing.T) {
 func TestReconcile_ChangedDeployWrites(t *testing.T) {
 	captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("front", true, "preview")}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("opened", "front", "", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), event("opened", "front", "preview"))
 
 	if len(f.g.pushed()) != 1 || len(f.fanOuts) != 1 {
 		t.Errorf("pushed = %q, fanOuts = %d; want one commit and one fan-out", f.g.subjects(), len(f.fanOuts))
@@ -76,7 +76,7 @@ func TestReconcile_ChangedDeployWrites(t *testing.T) {
 
 func TestReconcile_SomeServicesUnchanged(t *testing.T) {
 	f := &reconcileFake{pr: fetchedPR("monorepo", true, "preview")}
-	ev := event("labeled", "monorepo", "preview", "preview")
+	ev := labelAdded("monorepo", "preview", "preview")
 	capture := deployFirst(t, f, ev)
 	// worker was deployed at an older commit since.
 	vals := *f.g.file("feature-pricing")
@@ -125,7 +125,7 @@ func TestReconcile_CleanupDecidesSkipUnchanged(t *testing.T) {
 			// front is already deployed to pricing; the PR also is in its
 			// branch preview.
 			f := &reconcileFake{pr: fetchedPR("front", true, "preview:pricing")}
-			ev := event("labeled", "front", "preview:pricing", "preview:pricing")
+			ev := labelAdded("front", "preview:pricing", "preview:pricing")
 			capture := deployFirst(t, f, ev)
 			if tc.file != nil {
 				f.setPreview(t, "feature-pricing", *tc.file)

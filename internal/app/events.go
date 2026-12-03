@@ -14,12 +14,12 @@ import (
 // branch, or Sync), counted from when the run holds the syncer's guard.
 const SyncTimeout = 10 * time.Minute
 
-// OnPullRequest reconciles the PR of a pull_request event whose action is
-// opened, reopened, synchronize, labeled, unlabeled or closed, in a
-// background job (startReconcile). Any other action starts nothing.
+// OnPullRequest reconciles the PR of a pull request event whose action is
+// opened, reopened, updated or closed, in a background job (startReconcile).
+// Any other action starts nothing.
 func (a *App) OnPullRequest(ctx context.Context, e forge.PullRequestEvent) {
 	switch e.Action {
-	case "opened", "reopened", "synchronize", "labeled", "unlabeled", "closed":
+	case forge.ActionOpened, forge.ActionReopened, forge.ActionUpdated, forge.ActionClosed:
 		a.startReconcile(ctx, e)
 	}
 }
@@ -39,15 +39,15 @@ const (
 	commandFailed  = "failed"
 )
 
-// OnComment runs the /preview redeploy command of an issue_comment event: a
-// created comment, on a pull request, whose whole body is the command. Any
-// other comment is ignored, unlogged. A command on a closed PR is logged and
+// OnComment runs the /preview redeploy command of a new comment on a pull
+// request whose whole body is the command. Any other comment is ignored,
+// unlogged. A command on a closed PR is logged and
 // counted as ignored. Otherwise a background job (RunJob) checks that the
 // commenter has write access to the repo, then queues a forced reconcile of
 // the PR (QueueReconcile); a commenter without it, or a failed check, queues
 // nothing. No forge call runs on the webhook request.
 func (a *App) OnComment(ctx context.Context, e forge.CommentEvent) {
-	if e.Action != "created" || !e.PullRequest || strings.TrimSpace(e.Body) != redeployCommand {
+	if strings.TrimSpace(e.Body) != redeployCommand {
 		return
 	}
 	if !e.Open {

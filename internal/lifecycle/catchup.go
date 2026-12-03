@@ -14,9 +14,6 @@ import (
 	"github.com/badilhq/badil/internal/preview"
 )
 
-// catchUpAction is the webhook action of the events catch-up reconciles.
-const catchUpAction = "synchronize"
-
 // CatchUpStore is the subset of store.GitHubStore used by CatchUp.
 type CatchUpStore interface {
 	FetchServiceCatalog(ctx context.Context) (*catalog.Catalog, error)
@@ -99,7 +96,7 @@ type catchUpStats struct {
 //     pinned at head, and skipped;
 //  6. a PR in the seen map at its head SHA, or whose catch-up reconcile is
 //     queued or running, is skipped;
-//  7. any other PR is reconciled as a synchronize event with its listed
+//  7. any other PR is reconciled as an updated event with a new head and its listed
 //     labels. Once its reconcile completes with an outcome other than
 //     failed, it enters the seen map at the head SHA listed here.
 //
@@ -303,12 +300,13 @@ func (c *CatchUp) release(pr forge.PullRequest, res ReconcileResult) {
 	}
 }
 
-// catchUpEvent is the synchronize event of the listed pr, with its labels
-// and head SHA.
+// catchUpEvent is the event of the listed pr as updated with a new head, with
+// its labels and head SHA.
 func catchUpEvent(pr forge.PullRequest) Event {
 	return Event{
 		Target:  Target{Repo: pr.Repo, Number: pr.Number},
-		Action:  catchUpAction,
+		Action:  forge.ActionUpdated,
+		NewHead: true,
 		HeadRef: pr.HeadRef,
 		Labels:  pr.Labels,
 		HeadSHA: pr.HeadSHA,

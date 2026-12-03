@@ -70,8 +70,7 @@ func (f *commandFake) calls() ([]string, []string) {
 func redeployComment() forge.CommentEvent {
 	return forge.CommentEvent{
 		Repo: "acme/front", Number: 7,
-		Action: "created", Body: "/preview redeploy", Commenter: "octocat",
-		PullRequest: true, Open: true,
+		Body: "/preview redeploy", Commenter: "octocat", Open: true,
 	}
 }
 
@@ -106,8 +105,6 @@ func assertPRCommands(t *testing.T, m *metrics.Metrics, series string) {
 
 func TestOnComment_IgnoresOtherComments(t *testing.T) {
 	for name, edit := range map[string]func(*forge.CommentEvent){
-		"edited":       func(e *forge.CommentEvent) { e.Action = "edited" },
-		"issue":        func(e *forge.CommentEvent) { e.PullRequest = false },
 		"other text":   func(e *forge.CommentEvent) { e.Body = "please /preview redeploy" },
 		"case differs": func(e *forge.CommentEvent) { e.Body = "/Preview redeploy" },
 		"extra word":   func(e *forge.CommentEvent) { e.Body = "/preview redeploy now" },

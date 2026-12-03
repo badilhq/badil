@@ -341,7 +341,7 @@ func (_c *MockForge_LabelledBy_Call) RunAndReturn(run func(ctx context.Context, 
 }
 
 // ListChangedFiles provides a mock function for the type MockForge
-func (_mock *MockForge) ListChangedFiles(ctx context.Context, repo string, number int) ([]forge.ChangedFile, error) {
+func (_mock *MockForge) ListChangedFiles(ctx context.Context, repo string, number int) ([]forge.ChangedFile, bool, error) {
 	ret := _mock.Called(ctx, repo, number)
 
 	if len(ret) == 0 {
@@ -349,8 +349,9 @@ func (_mock *MockForge) ListChangedFiles(ctx context.Context, repo string, numbe
 	}
 
 	var r0 []forge.ChangedFile
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int) ([]forge.ChangedFile, error)); ok {
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int) ([]forge.ChangedFile, bool, error)); ok {
 		return returnFunc(ctx, repo, number)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, int) []forge.ChangedFile); ok {
@@ -360,12 +361,17 @@ func (_mock *MockForge) ListChangedFiles(ctx context.Context, repo string, numbe
 			r0 = ret.Get(0).([]forge.ChangedFile)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, int) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, int) bool); ok {
 		r1 = returnFunc(ctx, repo, number)
 	} else {
-		r1 = ret.Error(1)
+		r1 = ret.Get(1).(bool)
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, int) error); ok {
+		r2 = returnFunc(ctx, repo, number)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
 // MockForge_ListChangedFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListChangedFiles'
@@ -404,12 +410,12 @@ func (_c *MockForge_ListChangedFiles_Call) Run(run func(ctx context.Context, rep
 	return _c
 }
 
-func (_c *MockForge_ListChangedFiles_Call) Return(changedFiles []forge.ChangedFile, err error) *MockForge_ListChangedFiles_Call {
-	_c.Call.Return(changedFiles, err)
+func (_c *MockForge_ListChangedFiles_Call) Return(files []forge.ChangedFile, complete bool, err error) *MockForge_ListChangedFiles_Call {
+	_c.Call.Return(files, complete, err)
 	return _c
 }
 
-func (_c *MockForge_ListChangedFiles_Call) RunAndReturn(run func(ctx context.Context, repo string, number int) ([]forge.ChangedFile, error)) *MockForge_ListChangedFiles_Call {
+func (_c *MockForge_ListChangedFiles_Call) RunAndReturn(run func(ctx context.Context, repo string, number int) ([]forge.ChangedFile, bool, error)) *MockForge_ListChangedFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -54,14 +54,16 @@ func (a *App) RunJob(ctx context.Context, onPanic func(rec any), job func(contex
 // with neither a head branch slug nor a named label slug, start nothing. A closed event logs as a teardown.
 func (a *App) startReconcile(ctx context.Context, e forge.PullRequestEvent) {
 	ev := lifecycle.Event{
-		Target:  prTarget(e),
-		Action:  e.Action,
-		HeadRef: e.HeadRef,
-		Label:   e.Label,
-		Labels:  e.Labels,
-		HeadSHA: e.HeadSHA,
+		Target:        prTarget(e),
+		Action:        e.Action,
+		HeadRef:       e.HeadRef,
+		NewHead:       e.NewHead,
+		LabelsAdded:   e.LabelsAdded,
+		LabelsRemoved: e.LabelsRemoved,
+		Labels:        e.Labels,
+		HeadSHA:       e.HeadSHA,
 	}
-	if ev.Action == "closed" {
+	if ev.Action == forge.ActionClosed {
 		a.startClosed(ctx, ev)
 		return
 	}

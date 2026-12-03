@@ -8,9 +8,11 @@ Related pages: [Services and dependencies](SERVICES.md) covers what a deploy wri
 
 CI only builds and pushes images. The preview label (`preview.label`) on a PR decides whether the PR has a preview, and in which one.
 
-badil answers `opened`, `reopened`, `synchronize`, `labeled`, `unlabeled` and `closed` deliveries 200 at once, and reconciles the PR in the background:
+The forge adapter translates each pull request delivery into one of four events: `opened`, `reopened`, `updated` and `closed`. An `updated` event says whether the PR has a new head, and which labels were added and removed. On GitHub, `opened`, `reopened` and `closed` keep their names, `synchronize` is `updated` with a new head, `labeled` is `updated` with the label added, and `unlabeled` is `updated` with the label removed. Any other `pull_request` action is logged as `webhook pull_request ignored` and starts nothing.
 
-1. A `labeled` or `unlabeled` delivery for another label is skipped without calling GitHub. So is an `opened`, `reopened` or `synchronize` delivery whose payload lacks a preview label. The preview labels are the plain label and the named labels with a non-empty slug (see [Target preview](#target-preview)).
+badil answers these deliveries 200 at once, and reconciles the PR in the background:
+
+1. An `updated` event without a new head whose added and removed labels hold no preview label is skipped without calling the forge (`other label`). So is an `opened` or `reopened` event, or an `updated` event with a new head and no preview label change, whose payload lacks a preview label (`not labeled`). The preview labels are the plain label and the named labels with a non-empty slug (see [Target preview](#target-preview)).
 2. A repo not in the catalog is skipped with a log. Neither step 1 nor step 2 applies to `closed`.
 3. Otherwise badil re-reads the PR from GitHub and acts on its current state, labels and head SHA, never the payload's. See [Current PR state](#current-pr-state).
 4. The PR's labels resolve its target preview (see [Target preview](#target-preview)).
@@ -79,15 +81,17 @@ The cleanup set of a reconcile holds these slugs:
 
 - the slugified head branch;
 - every named slug;
-- on `unlabeled`, the removed label's slug (the head branch's for the plain label).
+- the slug of each label the event removed (the head branch's for the plain label).
 
-It is deduplicated, without empty slugs, and without the target when the PR is deployed there. Each slug is torn down with one reason, the first that applies:
+It is deduplicated, without empty slugs, and without the target when the PR is deployed there. Each slug is torn down with its own reason, the first that applies:
 
 1. `PR closed`, when the PR is closed;
-2. ``label `<removed label>` removed``, on `unlabeled`;
+2. ``label `<removed label>` removed``, when the slug is the slug of a label the event removed (the first such label, in the event's order);
 3. ``conflicting `<label>:` labels``, on a conflict;
 4. ``moved to preview `<target>` ``, when the PR is deployed elsewhere;
 5. ``label `<label>` removed`` otherwise.
+
+An event that removes two preview labels tells each preview which label took it away. On a GitHub `unlabeled` delivery, the cleanup slugs other than the removed label's take rule 3, 4 or 5. For example, removing `preview:a` from a PR left with no target gives slug `a` ``label `preview:a` removed`` and the branch slug ``label `preview` removed``.
 
 A slug where the PR has no pin costs one read and is otherwise a no-op, with no comment.
 
@@ -163,7 +167,7 @@ The check runs on every push attempt, and `/v1/deploy` runs it too (see [`POST /
 
 ## Labeller check
 
-GitHub lets a user with the Triage role add labels, and a preview runs the PR's code in the cluster. So the label flow deploys a PR only when the user who added the label that picked its target has write access to its repo. The check gates every deploy of the label flow, into a new or an existing preview, on every event that deploys (`labeled`, but also `opened`, `reopened`, `synchronize` and [catch-up](#catch-up)). `POST /v1/deploy` is token-authenticated and is not checked.
+GitHub lets a user with the Triage role add labels, and a preview runs the PR's code in the cluster. So the label flow deploys a PR only when the user who added the label that picked its target has write access to its repo. The check gates every deploy of the label flow, into a new or an existing preview, on every event that deploys: `opened`, `reopened`, `updated` with a new head or a preview label change, and [catch-up](#catch-up). On GitHub, `labeled` and `synchronize` are `updated` events. `POST /v1/deploy` is token-authenticated and is not checked.
 
 The labels that picked the target are, for a named target, every current named label of the PR whose slug is the target, and for a branch target, the plain label: the plain label is ignored when a named label sets the target. The labeller is the `actor` of the newest `labeled` event of the PR whose label name equals one of them, exactly as GitHub returns the PR's labels. It is read from GitHub on every reconcile that would deploy, not from the delivery's `sender`, so a push or a catch-up checks whoever added the label in force.
 
@@ -211,7 +215,7 @@ Every check of the label flow still applies: the fork and catalog checks, the [l
 badil posts nothing on the PR, and adds no reaction, when:
 
 - the commenter has no write access to the repo;
-- the comment is ignored: an edited or deleted comment, a comment on an issue, or any other text;
+- the comment is ignored: any other text. The forge adapter passes only new comments on pull requests: an edited or deleted comment, or a comment on an issue, never reaches the command;
 - the PR is closed.
 
 Each command, except an ignored comment, logs `pr command` with `repo`, `pr_number`, `command` (`redeploy`), `commenter` and `result`: `queued`, `refused` (with `reason` `commenter without write access`), `ignored` (with `reason` `closed pr`) or `failed` (at error level, with `error`, when the permission read fails). It is counted in `badil_pr_commands_total` (see [Metrics](OPERATIONS.md#metric-list)). A queued command's reconcile then logs as any reconcile; where it logs an `action`, it is `redeploy`.
@@ -255,6 +259,6 @@ The seen map holds, per PR, the head SHA its last catch-up reconcile was started
 
 ### How
 
-Each PR gets the reconcile a `synchronize` delivery carrying its listed labels gets, so its outcome, comments and metrics are those of a delivery, and it reads the PR again. It goes through the [reconcile queue](#reconcile-queue), with the same 20s budget, and never runs alongside another reconcile. Catch-up's listing failures and failed reconciles are only logged and counted.
+Each PR gets the reconcile an `updated` event with a new head carrying its listed labels gets (a `synchronize` delivery on GitHub), so its outcome, comments and metrics are those of a delivery, and it reads the PR again. It goes through the [reconcile queue](#reconcile-queue), with the same 20s budget, and never runs alongside another reconcile. Catch-up's listing failures and failed reconciles are only logged and counted.
 
 Each run logs `catch-up` with `repos`, `open_labelled` (PRs with a preview label, forks included), `reconciled`, `skipped_pinned`, `skipped_seen`, `skipped_expired` (step 3) and `list_errors`. Before that line, the run prunes the expired PRs' records (see [Expired PRs](OPERATIONS.md#expired-prs)); a failed prune logs `expiry prune failed` with `err`. A record that can't be cleared, at step 3 or once a deploy pins the PR, logs `expiry clear failed` with `repo`, `pr_number` and `err`. A `badil.yaml` that can't be read logs `catch-up failed` and lists nothing. The reconciles a run starts are counted in `badil_catchup_reconciles_total` (see [Metrics](OPERATIONS.md#metric-list)).

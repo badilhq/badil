@@ -6,7 +6,7 @@ Related pages: [Pull request events](EVENTS.md) covers what a PR delivery trigge
 
 ## Teardown
 
-A reconcile tears the PR down from each slug of its [cleanup set](EVENTS.md#cleanup-set). This happens when the PR is closed (merged or not), lost its label (for example after `unlabeled`), has conflicting labels, or moved to another preview.
+A reconcile tears the PR down from each slug of its [cleanup set](EVENTS.md#cleanup-set). This happens when the PR is closed (merged or not), lost its label (for example after a label removal), has conflicting labels, or moved to another preview.
 
 ### Unpin, update or delete
 
@@ -20,7 +20,7 @@ Both are part of the reconcile's one commit (see [Label flow](EVENTS.md#label-fl
 
 ### Comment
 
-The PR's comment is edited (or created) to say what was removed and why: `PR closed`, ``label `<label>` removed``, ``label `<label>:<name>` removed``, ``conflicting `<label>:` labels`` or ``moved to preview `<slug>` ``.
+The PR's comment is edited (or created) to say what was removed and why: `PR closed`, ``label `<label>` removed``, ``label `<label>:<name>` removed``, ``conflicting `<label>:` labels`` or ``moved to preview `<slug>` ``. Each preview the PR leaves gets its own reason, as the [cleanup set](EVENTS.md#cleanup-set) rules give it: a removed label's text goes only to that label's slug. On a GitHub `unlabeled` delivery, the other cleanup slugs take the conflict, move or plain-label reason. For example, removing `preview:a` from a PR left with no target gives slug `a` ``label `preview:a` removed`` and the branch slug ``label `preview` removed``.
 
 ### Fallback on closed PRs
 

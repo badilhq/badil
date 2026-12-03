@@ -401,7 +401,7 @@ To upgrade badil:
 |---|---|---|
 | Deliveries return 404 on `POST /` | The webhook URL lacks `/webhooks/github` | Set the App's webhook URL to `<base>/webhooks/github` |
 | Deliveries return 401 `invalid signature` | `github-webhook-secret` differs from the App's webhook secret | Make the Secret key and the App's webhook secret match, then restart badil |
-| Deliveries return 403 `installation not allowed` | `config.githubInstallationId` is wrong, or the repo is under another account | Set the ID the App's install URL ends with; install the App on repos of that account only |
+| Deliveries return 403 `delivery not allowed` | `config.githubInstallationId` is wrong, or the repo is under another account | Set the ID the App's install URL ends with; install the App on repos of that account only |
 | Deliveries time out or fail to connect | The ingress or DNS is unreachable from GitHub | Expose the host publicly over https and check from outside with `curl -s -o /dev/null -w '%{http_code}' -X POST https://<host>/webhooks/github`, which answers `401` |
 | `preview reconcile failed … badil.yaml: …` in `kubectl logs -n badil deploy/badil` | `badil.yaml` is malformed; the error names the key | Fix that key in `badil.yaml` |
 | `preview reconcile skipped … reason="repo not in catalog"` | The `services.<name>.repo` URL isn't `<GITHUB_URL>/<owner>/<repo>[.git]` (`GITHUB_URL` defaults to `https://github.com`) | Fix the URL in `badil.yaml` |

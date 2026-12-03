@@ -72,7 +72,7 @@ func platformFake(files ...forge.ChangedFile) *reconcileFake {
 }
 
 func labeledPlatform() lifecycle.Event {
-	return event("labeled", "platform", "preview", "preview")
+	return labelAdded("platform", "preview", "preview")
 }
 
 func TestReconcile_PathsSelectTouchedServices(t *testing.T) {
@@ -117,24 +117,24 @@ func TestReconcile_PathsSelectTouchedServices(t *testing.T) {
 	}
 }
 
-func TestReconcile_PathsOverListingLimitTouchesEveryService(t *testing.T) {
+func TestReconcile_PathsIncompleteListingTouchesEveryService(t *testing.T) {
 	capture := captureLogs(t)
 	f := platformFake(changed("docs/README.md")...)
-	f.pr.ChangedFiles = forge.MaxListedFiles + 1
+	f.filesIncomplete = true
 	lifecycle.ReconcilePR(context.Background(), f.api(t), labeledPlatform())
 
 	if got, want := deployedServices(capture), []string{"api", "web", "worker"}; !slices.Equal(got, want) {
 		t.Errorf("deployed = %v, want %v", got, want)
 	}
-	if slices.Contains(f.calls, "files") {
-		t.Errorf("calls = %v, want no files listing", f.calls)
+	if !slices.Contains(f.calls, "files") {
+		t.Errorf("calls = %v, want a files listing", f.calls)
 	}
 }
 
 func TestReconcile_NoPathsListsNoFiles(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("monorepo", true, "preview"), files: changed("docs/README.md")}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "monorepo", "preview", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("monorepo", "preview", "preview"))
 
 	if got, want := deployedServices(capture), []string{"api", "worker"}; !slices.Equal(got, want) {
 		t.Errorf("deployed = %v, want %v", got, want)
@@ -174,7 +174,7 @@ func TestReconcile_PathsMixedRepo(t *testing.T) {
 func TestReconcile_PathsUnlabeledRedeploy(t *testing.T) {
 	capture := captureLogs(t)
 	f := platformFake(changed("web/src/app.tsx")...)
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("unlabeled", "platform", "preview:old", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelRemoved("platform", "preview:old", "preview"))
 
 	if got := deployedServices(capture); !slices.Equal(got, []string{"web"}) {
 		t.Errorf("deployed = %v, want [web]", got)
@@ -189,19 +189,18 @@ func TestReconcile_PathsUnlabeledRedeploy(t *testing.T) {
 
 func TestReconcile_PathsListingFails(t *testing.T) {
 	cases := []struct {
-		name   string
-		action string
-		label  string
+		name string
+		ev   lifecycle.Event
 	}{
-		{name: "labeled", action: "labeled", label: "preview"},
-		{name: "closed delivery of an open PR", action: "closed"},
+		{name: "label added", ev: labelAdded("platform", "preview", "preview")},
+		{name: "closed delivery of an open PR", ev: event("closed", "platform", "preview")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			capture := captureLogs(t)
 			f := platformFake()
 			f.filesErr = errors.New("files boom")
-			lifecycle.ReconcilePR(context.Background(), f.api(t), event(tc.action, "platform", tc.label, "preview"))
+			lifecycle.ReconcilePR(context.Background(), f.api(t), tc.ev)
 
 			if want := []string{"files"}; !slices.Equal(f.calls, want) || len(teardownsLogged(capture)) != 0 {
 				t.Errorf("calls = %v, want only the files listing", f.calls)
@@ -466,7 +465,7 @@ func TestReconcile_PathsListingFailsKeepsCleanup(t *testing.T) {
 	f := platformFake()
 	f.filesErr = errors.New("files boom")
 	f.previews = map[string]*preview.Values{"old": values(pinnedBy("api", platformPR42))}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("unlabeled", "platform", "preview:old", "preview"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelRemoved("platform", "preview:old", "preview"))
 
 	f.assertOneCommit(t, "chore(preview): unpin acme/platform#42 from old", "old: delete")
 	if got := teardownSlugs(teardownsLogged(capture)); !slices.Equal(got, []string{"old"}) {

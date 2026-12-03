@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/badilhq/badil/internal/forge"
 	"github.com/badilhq/badil/internal/lifecycle"
 	"github.com/badilhq/badil/internal/metrics"
 	"github.com/badilhq/badil/internal/preview"
@@ -45,7 +47,7 @@ func TestReconcile_NamedLabelSharesPreviewAcrossRepos(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"),
+		labelAdded("front", "preview:pricing", "preview:pricing"),
 	)
 	// The second PR deploys to the preview the first one pinned front in.
 	f.pr = fetchedPR("monorepo", true, "Preview:Pricing")
@@ -54,7 +56,7 @@ func TestReconcile_NamedLabelSharesPreviewAcrossRepos(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("labeled", "monorepo", "Preview:Pricing", "Preview:Pricing"),
+		labelAdded("monorepo", "Preview:Pricing", "Preview:Pricing"),
 	)
 	if len(f.upserts) != 0 {
 		t.Errorf("upserts = %v, want none: front is not a monorepo service", f.upserts)
@@ -78,7 +80,7 @@ func TestReconcile_NamedLabelSharesPreviewAcrossRepos(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("unlabeled", "front", "preview:pricing", "preview:other"),
+		labelRemoved("front", "preview:pricing", "preview:other"),
 	)
 	wantTeardowns := []teardownCall{
 		{slug: "pricing", owner: "acme", repo: "front", number: 42},
@@ -110,7 +112,7 @@ func TestReconcile_Moves(t *testing.T) {
 	cases := []moveCase{
 		{
 			name:      "plain to named",
-			ev:        event("labeled", "front", "preview:b", "preview", "preview:b"),
+			ev:        labelAdded("front", "preview:b", "preview", "preview:b"),
 			labels:    []string{"preview", "preview:b"},
 			removed:   "feature-pricing",
 			reason:    "moved to preview `b`",
@@ -119,7 +121,7 @@ func TestReconcile_Moves(t *testing.T) {
 		},
 		{
 			name:      "named to named",
-			ev:        event("unlabeled", "front", "preview:a", "preview:b"),
+			ev:        labelRemoved("front", "preview:a", "preview:b"),
 			labels:    []string{"preview:b"},
 			removed:   "a",
 			reason:    "label `preview:a` removed",
@@ -128,7 +130,7 @@ func TestReconcile_Moves(t *testing.T) {
 		},
 		{
 			name:      "named to plain",
-			ev:        event("unlabeled", "front", "preview:a", "preview"),
+			ev:        labelRemoved("front", "preview:a", "preview"),
 			labels:    []string{"preview"},
 			removed:   "a",
 			reason:    "label `preview:a` removed",
@@ -177,7 +179,7 @@ func TestReconcile_ConflictingNamedLabels(t *testing.T) {
 		pr:       fetchedPR("front", true, "preview:b", "Preview:A", "preview"),
 		previews: map[string]*preview.Values{"a": onlyFront42()},
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview:b", "preview:b"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview:b", "preview:b"))
 
 	if got := teardownSlugs(teardownsLogged(capture)); !slices.Equal(got, []string{"a", "b", "feature-pricing"}) {
 		t.Errorf("teardowns = %v, want a, b, feature-pricing", got)
@@ -201,7 +203,7 @@ func TestReconcile_ConflictCommentFailure(t *testing.T) {
 		pr:        fetchedPR("front", true, "preview:a", "preview:b"),
 		upsertErr: errors.New("comment boom"),
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview:b", "preview:b"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview:b", "preview:b"))
 
 	logs := capture.find(slog.LevelWarn, "preview conflict comment failed")
 	if len(logs) != 1 || logs[0]["err"].String() != "comment boom" || logs[0]["repo"].String() != "acme/front" ||
@@ -216,7 +218,7 @@ func TestReconcile_ClosedWithNamedLabel(t *testing.T) {
 		pr:       fetchedPR("front", false, "preview:a"),
 		previews: map[string]*preview.Values{"a": onlyFront42()},
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("closed", "front", "", "preview:a"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), event("closed", "front", "preview:a"))
 
 	if got := teardownSlugs(teardownsLogged(capture)); !slices.Equal(got, []string{"a", "feature-pricing"}) {
 		t.Errorf("teardowns = %v, want a, feature-pricing", got)
@@ -240,7 +242,7 @@ func TestReconcile_PayloadTeardownWithNamedLabel(t *testing.T) {
 			capture := captureLogs(t)
 			tc.f.Metrics = metrics.New()
 			tc.f.previews = map[string]*preview.Values{"a": onlyFront42()}
-			ev := event("closed", "front", "", "preview:a", "preview:feature-pricing", "bug")
+			ev := event("closed", "front", "preview:a", "preview:feature-pricing", "bug")
 			ev.HeadRef = "feature/pricing"
 			lifecycle.ReconcilePR(context.Background(), tc.f.api(t), ev)
 
@@ -260,7 +262,7 @@ func TestReconcile_PayloadTeardownWithNamedLabel(t *testing.T) {
 func TestReconcile_PayloadTeardownSkipsEmptyBranchSlug(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{prErr: errors.New("boom")}
-	ev := event("closed", "front", "", "preview:a")
+	ev := event("closed", "front", "preview:a")
 	ev.HeadRef = "---"
 	lifecycle.ReconcilePR(context.Background(), f.api(t), ev)
 
@@ -272,7 +274,7 @@ func TestReconcile_PayloadTeardownSkipsEmptyBranchSlug(t *testing.T) {
 func TestReconcile_IgnoredNamedLabelLogged(t *testing.T) {
 	capture := captureLogs(t)
 	f := &reconcileFake{pr: fetchedPR("front", true, "preview", "preview:")}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview", "preview", "preview:"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview", "preview", "preview:"))
 
 	if got := deployedLogged(capture); !slices.Equal(got, []string{"feature-pricing/front"}) {
 		t.Errorf("deployed = %v, want feature-pricing/front", got)
@@ -306,7 +308,7 @@ func TestReconcile_ServiceHeldByAnotherPR(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"),
+		labelAdded("front", "preview:pricing", "preview:pricing"),
 	)
 
 	if want := []string{"apply", "upsert"}; !slices.Equal(f.calls, want) {
@@ -346,7 +348,7 @@ func TestReconcile_HolderCheckDeploys(t *testing.T) {
 			lifecycle.ReconcilePR(
 				context.Background(),
 				f.api(t),
-				event("labeled", "front", "preview:pricing", "preview:pricing"),
+				labelAdded("front", "preview:pricing", "preview:pricing"),
 			)
 
 			if got := deployedLogged(capture); !slices.Equal(got, []string{"pricing/front"}) {
@@ -365,7 +367,7 @@ func TestReconcile_HolderCheckReadError(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"),
+		labelAdded("front", "preview:pricing", "preview:pricing"),
 	)
 
 	f.assertNothingPushed(t)
@@ -395,7 +397,7 @@ func TestReconcile_HolderCheckOnRetriedTree(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"),
+		labelAdded("front", "preview:pricing", "preview:pricing"),
 	)
 
 	if got := f.g.subjects(); !slices.Equal(got, []string{"test"}) {
@@ -423,7 +425,7 @@ func TestReconcile_ConflictingLabelsPushFailure(t *testing.T) {
 		previews:   map[string]*preview.Values{"a": onlyFront42()},
 		beforePush: func(*storetest.Remote) error { return errors.New("push boom") },
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("labeled", "front", "preview:b", "preview:b"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelAdded("front", "preview:b", "preview:b"))
 
 	f.assertNothingPushed(t)
 	wantConflict := "## ⚠️ Preview: conflicting labels\n\n" +
@@ -453,7 +455,7 @@ func TestReconcile_TargetReadErrorKeepsCleanup(t *testing.T) {
 		previews: map[string]*preview.Values{"a": onlyFront42()},
 		raw:      map[string]string{"previews/pricing/values.yaml": "services: [\n"},
 	}
-	lifecycle.ReconcilePR(context.Background(), f.api(t), event("unlabeled", "front", "preview:a", "preview:pricing"))
+	lifecycle.ReconcilePR(context.Background(), f.api(t), labelRemoved("front", "preview:a", "preview:pricing"))
 
 	c := f.assertOneCommit(t, "chore(preview): unpin acme/front#42 from a", "a: delete")
 	if len(f.upserts) != 1 || f.upserts[0] != deletedBody("a", "label `preview:a` removed", c) {
@@ -468,4 +470,47 @@ func TestReconcile_TargetReadErrorKeepsCleanup(t *testing.T) {
 		`badil_teardowns_total{result="deleted",trigger="webhook"}`: 1,
 		`badil_teardowns_total{result="noop",trigger="webhook"}`:    1,
 	}, "badil_reconciles_total", "badil_teardowns_total")
+}
+
+// checkReasons reconciles ev on fetchedPR("front", true, labels...) whose
+// previews of reasons each pin only front for it, and checks that the PR
+// leaves every one of them, each commented with its reason.
+func checkReasons(t *testing.T, ev lifecycle.Event, labels []string, reasons map[string]string) {
+	t.Helper()
+	capture := captureLogs(t)
+	f := &reconcileFake{pr: fetchedPR("front", true, labels...), previews: map[string]*preview.Values{}}
+	for slug := range reasons {
+		f.previews[slug] = onlyFront42()
+	}
+	lifecycle.ReconcilePR(context.Background(), f.api(t), ev)
+
+	slugs := slices.Sorted(maps.Keys(reasons))
+	if got := teardownSlugs(teardownsLogged(capture)); !slices.Equal(got, slugs) {
+		t.Errorf("teardowns = %v, want %v", got, slugs)
+	}
+	c := f.lastCommit(t)
+	want := make([]string, 0, len(slugs))
+	for _, slug := range slugs {
+		want = append(want, deletedBody(slug, reasons[slug], c))
+	}
+	if !slices.Equal(f.upserts, want) {
+		t.Errorf("upserts = %q, want %q", f.upserts, want)
+	}
+}
+
+func TestReconcile_TwoNamedLabelsRemovedEachWithItsReason(t *testing.T) {
+	ev := event(forge.ActionUpdated, "front")
+	ev.LabelsRemoved = []string{"preview:a", "preview:b"}
+	checkReasons(t, ev, nil, map[string]string{
+		"a":               "label `preview:a` removed",
+		"b":               "label `preview:b` removed",
+		"feature-pricing": "label `preview` removed",
+	})
+}
+
+func TestReconcile_UnlabeledBranchSlugTakesItsOwnReason(t *testing.T) {
+	checkReasons(t, labelRemoved("front", "preview:a"), nil, map[string]string{
+		"a":               "label `preview:a` removed",
+		"feature-pricing": "label `preview` removed",
+	})
 }

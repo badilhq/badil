@@ -17,9 +17,6 @@ import (
 	"github.com/badilhq/badil/internal/preview"
 )
 
-// actionUnlabeled is the webhook action of a removed label.
-const actionUnlabeled = "unlabeled"
-
 // alreadyDeployedReason is the skip reason of a reconcile whose every service
 // was already deployed as it would be written.
 const alreadyDeployedReason = "already deployed"
@@ -36,11 +33,12 @@ const (
 	// the namespace of its new preview exists and is not a preview namespace
 	// for its slug.
 	NamespaceInUseReason = "namespace in use"
-	// NotLabeledReason is the skip reason of an opened, reopened or
-	// synchronize event of a PR without a preview label.
+	// NotLabeledReason is the skip reason of an opened or reopened event, or
+	// an updated event with a new head and no preview label change, of a PR
+	// without a preview label.
 	NotLabeledReason = "not labeled"
-	// OtherLabelReason is the skip reason of a labeled or unlabeled event of
-	// a label that is not a preview label.
+	// OtherLabelReason is the skip reason of an updated event without a new
+	// head whose added and removed labels hold no preview label.
 	OtherLabelReason = "other label"
 	// ForkPRReason is the skip reason of a fork PR.
 	ForkPRReason = "fork pr"
@@ -95,19 +93,25 @@ func (a ReconcileAPI) teardownAPI() TeardownAPI {
 	return TeardownAPI{Store: a.Store, Forge: a.Forge, Recorder: a.Recorder, FanOut: a.FanOut}
 }
 
-// Event is a pull_request webhook delivery, or a `/preview redeploy` command,
-// to reconcile. Its Target's Slug is empty: the slug comes from the PR read
-// from GitHub.
+// Event is a pull request event of the forge, a catch-up of a listed PR, or
+// a `/preview redeploy` command, to reconcile. Its Target's Slug is empty:
+// the slug comes from the PR read from the forge.
 type Event struct {
 	Target
 
-	// Action is the webhook action (opened, labeled, ...).
+	// Action is the pull request event's action (forge.ActionOpened,
+	// forge.ActionReopened, forge.ActionUpdated, forge.ActionClosed), or
+	// redeploy for the command.
 	Action string
 	// HeadRef is the PR's head branch in the payload. Only the payload
 	// teardown of a closed PR uses it.
 	HeadRef string
-	// Label is the added or removed label, on labeled and unlabeled.
-	Label string
+	// NewHead is true on forge.ActionUpdated when the PR has a new head.
+	NewHead bool
+	// LabelsAdded and LabelsRemoved hold the labels added to and removed
+	// from the PR, on forge.ActionUpdated.
+	LabelsAdded   []string
+	LabelsRemoved []string
 	// Labels holds the names of the PR's labels in the payload.
 	Labels []string
 	// HeadSHA is the PR's head SHA in the payload, or in the listing of a
@@ -183,7 +187,7 @@ type ReconcileResult struct {
 // when the outcome is skipped, the reason ("" otherwise). Once the PR is
 // read, its head SHA is stored in headSHA.
 func reconcile(ctx context.Context, api ReconcileAPI, ev Event, headSHA *string) (string, string) {
-	closed := ev.Action == "closed"
+	closed := ev.Action == forge.ActionClosed
 	cat, err := api.Store.FetchServiceCatalog(ctx)
 	if err != nil {
 		if closed {
@@ -242,16 +246,17 @@ func reconcile(ctx context.Context, api ReconcileAPI, ev Event, headSHA *string)
 // outcome, which finish acts on.
 type reconcilePlan struct {
 	// parsePR is the forge's pull request URL rule.
-	parsePR       preview.PRURLParser
-	ev            Event
-	pr            *forge.PullRequest
-	t             preview.Resolution
-	catalog       *catalog.Catalog
-	deploy        bool
-	repoServices  []string
-	services      []string
-	cleanupSlugs  []string
-	cleanupReason string
+	parsePR      preview.PRURLParser
+	ev           Event
+	pr           *forge.PullRequest
+	t            preview.Resolution
+	catalog      *catalog.Catalog
+	deploy       bool
+	repoServices []string
+	services     []string
+	cleanupSlugs []string
+	// cleanupReason is why the PR leaves each preview of cleanupSlugs.
+	cleanupReason func(slug string) string
 	timestamp     string
 	// foreign checks the namespace of a new target preview.
 	foreign func(slug string) (bool, error)
@@ -337,7 +342,7 @@ type deployStep struct {
 // leaves no other preview, the reconcile fails without an Apply.
 func (p *reconcilePlan) apply(ctx context.Context, api ReconcileAPI) (string, string) {
 	if p.deploy {
-		p.services, p.listErr = touchedServices(ctx, api, p.catalog, p.ev, p.pr, p.repoServices)
+		p.services, p.listErr = touchedServices(ctx, api, p.catalog, p.ev, p.repoServices)
 		if p.listErr != nil && len(p.cleanupSlugs) == 0 {
 			return reconcileFailed(ctx, p.ev, p.listErr)
 		}
@@ -610,19 +615,15 @@ func logIgnored(ctx context.Context, ev Event, t preview.Resolution) {
 }
 
 // cleanupSlugs returns, sorted and deduplicated, the previews the PR may still
-// be pinned in: its branch slug, every named slug of t and, on unlabeled, the
-// slug of the removed label. Empty slugs are dropped, and so is t.Slug when the
-// PR is deployed there.
+// be pinned in: its branch slug, every named slug of t and the slug of each
+// removed label (removedSlug). Empty slugs are dropped, and so is t.Slug when
+// the PR is deployed there.
 func cleanupSlugs(t preview.Resolution, pr *forge.PullRequest, ev Event, label string) []string {
 	branch := preview.Slugify(pr.HeadRef)
 	slugs := append([]string{branch}, t.Named...)
-	if ev.Action == actionUnlabeled {
-		slug, named, plain := preview.ParseLabel(ev.Label, label)
-		switch {
-		case named:
+	for _, removed := range ev.LabelsRemoved {
+		if slug, ok := removedSlug(removed, branch, label); ok {
 			slugs = append(slugs, slug)
-		case plain:
-			slugs = append(slugs, branch)
 		}
 	}
 	deploy := pr.Open && t.Slug != ""
@@ -631,19 +632,44 @@ func cleanupSlugs(t preview.Resolution, pr *forge.PullRequest, ev Event, label s
 	return slices.Compact(slugs)
 }
 
-// cleanupReason returns why the PR leaves the previews of cleanupSlugs.
-func cleanupReason(t preview.Resolution, pr *forge.PullRequest, ev Event, label string) string {
+// removedSlug returns the slug of removed, a removed label of the preview
+// label label: a named label's slug, or branch for the plain label. ok is
+// false for any other label.
+func removedSlug(removed, branch, label string) (string, bool) {
+	slug, named, plain := preview.ParseLabel(removed, label)
 	switch {
-	case !pr.Open:
-		return PRClosedReason
-	case ev.Action == actionUnlabeled:
-		return labelRemovedReason(ev.Label)
-	case t.Conflict:
-		return conflictReason(label)
-	case t.Slug != "":
-		return movedReason(t.Slug)
+	case named:
+		return slug, true
+	case plain:
+		return branch, true
 	}
-	return labelRemovedReason(label)
+	return "", false
+}
+
+// cleanupReason returns why the PR leaves each preview of cleanupSlugs, the
+// first that applies: the PR is closed; the slug is the slug of a removed
+// label (the first in ev.LabelsRemoved), that label was removed; the target
+// has conflicting named labels; the PR moved to its target; else the preview
+// label was removed.
+func cleanupReason(t preview.Resolution, pr *forge.PullRequest, ev Event, label string) func(slug string) string {
+	branch := preview.Slugify(pr.HeadRef)
+	return func(slug string) string {
+		if !pr.Open {
+			return PRClosedReason
+		}
+		for _, removed := range ev.LabelsRemoved {
+			if s, ok := removedSlug(removed, branch, label); ok && s == slug {
+				return labelRemovedReason(removed)
+			}
+		}
+		switch {
+		case t.Conflict:
+			return conflictReason(label)
+		case t.Slug != "":
+			return movedReason(t.Slug)
+		}
+		return labelRemovedReason(label)
+	}
 }
 
 func labelRemovedReason(label string) string {
@@ -662,23 +688,25 @@ func movedReason(slug string) string {
 // services, that the PR touches: a service without paths always; a service
 // with paths when a file the PR changes, or the path it was renamed from,
 // matches one of them. The PR's files are listed only when one of services
-// has paths and the PR changes at most forge.MaxListedFiles
-// files; otherwise every service is touched. A failed listing is returned.
+// has paths; otherwise, or when the forge's list is incomplete, every
+// service is touched. A failed listing is returned.
 func touchedServices(
 	ctx context.Context,
 	api ReconcileAPI,
 	catalog *catalog.Catalog,
 	ev Event,
-	pr *forge.PullRequest,
 	services []string,
 ) ([]string, error) {
 	filtered := slices.ContainsFunc(services, func(name string) bool { return catalog.Paths[name] != nil })
-	if !filtered || pr.ChangedFiles > forge.MaxListedFiles {
+	if !filtered {
 		return services, nil
 	}
-	files, err := api.Forge.ListChangedFiles(ctx, ev.Repo, ev.Number)
+	files, complete, err := api.Forge.ListChangedFiles(ctx, ev.Repo, ev.Number)
 	if err != nil {
 		return nil, err
+	}
+	if !complete {
+		return services, nil
 	}
 	var touched []string
 	for _, name := range services {
@@ -771,15 +799,22 @@ func payloadTeardown(ctx context.Context, api TeardownAPI, ev Event, label strin
 }
 
 // payloadSkipReason returns why ev cannot concern label or its named labels,
-// or "" when the PR must be read.
+// or "" when the PR must be read. An opened or reopened PR without a preview
+// label is not labeled. An updated PR proceeds when a preview label was
+// added or removed; otherwise, with a new head, it is not labeled unless it
+// has a preview label, and without one its label change is another label.
 func payloadSkipReason(ev Event, label string) string {
 	switch ev.Action {
-	case "labeled", actionUnlabeled:
-		if !previewLabel(ev.Label, label) {
-			return OtherLabelReason
-		}
-	case "opened", "reopened", "synchronize":
+	case forge.ActionOpened, forge.ActionReopened:
 		if !hasPreviewLabel(ev.Labels, label) {
+			return NotLabeledReason
+		}
+	case forge.ActionUpdated:
+		switch {
+		case hasPreviewLabel(ev.LabelsAdded, label) || hasPreviewLabel(ev.LabelsRemoved, label):
+		case !ev.NewHead:
+			return OtherLabelReason
+		case !hasPreviewLabel(ev.Labels, label):
 			return NotLabeledReason
 		}
 	}

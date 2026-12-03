@@ -58,7 +58,7 @@ func New() *Metrics { //nolint:funlen // one literal per collector
 		webhookDeliveries: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace,
 			Name:      "webhook_deliveries_total",
-			Help:      "GitHub webhook deliveries, by verified event and HTTP status.",
+			Help:      "Forge webhook deliveries, by event and HTTP status.",
 		}, []string{"event", "status"}),
 		reconciles: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace,

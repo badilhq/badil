@@ -37,7 +37,7 @@ func TestMetrics_Counters(t *testing.T) {
 	m.CatchUpReconcile()
 
 	assertGathered(t, m, `
-# HELP badil_webhook_deliveries_total GitHub webhook deliveries, by verified event and HTTP status.
+# HELP badil_webhook_deliveries_total Forge webhook deliveries, by event and HTTP status.
 # TYPE badil_webhook_deliveries_total counter
 badil_webhook_deliveries_total{event="pull_request",status="200"} 1
 badil_webhook_deliveries_total{event="unverified",status="401"} 1
@@ -256,7 +256,7 @@ func TestMetrics_ProcessAndGoCollectors(t *testing.T) {
 
 func TestMetrics_NilIsSafe(t *testing.T) {
 	var m *metrics.Metrics
-	m.WebhookDelivery("ping", "200")
+	m.WebhookDelivery("other", "200")
 	m.Reconcile("skipped", "fork pr")
 	m.Teardown("sweep", "deleted")
 	m.SweepListed(3)

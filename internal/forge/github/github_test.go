@@ -49,16 +49,15 @@ func TestGetPullRequest(t *testing.T) {
 			labels = []string{}
 		}
 		return &forge.PullRequest{
-			Open:         open,
-			HeadRef:      "feature/pricing",
-			HeadSHA:      "abc123",
-			Author:       "octocat",
-			URL:          "https://github.com/acme/backend-1/pull/42",
-			Labels:       labels,
-			Repo:         "acme/backend-1",
-			HeadRepo:     headRepo,
-			Number:       42,
-			ChangedFiles: 3,
+			Open:     open,
+			HeadRef:  "feature/pricing",
+			HeadSHA:  "abc123",
+			Author:   "octocat",
+			URL:      "https://github.com/acme/backend-1/pull/42",
+			Labels:   labels,
+			Repo:     "acme/backend-1",
+			HeadRepo: headRepo,
+			Number:   42,
 		}
 	}
 	cases := []struct {
@@ -183,9 +182,12 @@ func TestListPullRequestFiles(t *testing.T) {
 			`{"filename":"tools/x.go","status":"renamed","previous_filename":"api/x.go"}]`,
 		`[{"filename":"docs/README.md","status":"added"}]`,
 	)
-	got, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
+	got, complete, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
 	if err != nil {
 		t.Fatalf("ListChangedFiles: %v", err)
+	}
+	if !complete {
+		t.Error("complete = false, want true")
 	}
 	want := []forge.ChangedFile{
 		{Filename: "web/src/app.tsx"},
@@ -203,7 +205,7 @@ func TestListPullRequestFiles(t *testing.T) {
 				_, _ = io.WriteString(w, `{"message":"denied"}`)
 			}))
 			defer denied.Close()
-			files, denyErr := newForge(t, denied).ListChangedFiles(context.Background(), "acme/platform", 42)
+			files, _, denyErr := newForge(t, denied).ListChangedFiles(context.Background(), "acme/platform", 42)
 			if !errors.Is(denyErr, forge.ErrUnauthorized) {
 				t.Fatalf("ListChangedFiles = %+v, %v; want %v", files, denyErr, forge.ErrUnauthorized)
 			}
@@ -216,13 +218,87 @@ func TestListPullRequestFiles(t *testing.T) {
 
 func TestListPullRequestFiles_FailingLaterPage(t *testing.T) {
 	srv := pagedServer(t, "/repos/acme/platform/pulls/42/files", nil, `[{"filename":"web/src/app.tsx"}]`, "")
-	got, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
+	got, _, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
 	if err == nil {
 		t.Fatalf("ListChangedFiles = %+v, nil; want an error", got)
 	}
 	if got != nil {
 		t.Errorf("files = %+v, want nil", got)
 	}
+}
+
+// filesServer serves acme/platform#42 changing files files, listed 100 per
+// page, with changedFiles as its changed_files, or prStatus on the PR read
+// when it is not 200. It counts the PR reads in prReads.
+func filesServer(t *testing.T, files, changedFiles, prStatus int, prReads *int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/acme/platform/pulls/42":
+			*prReads++
+			w.WriteHeader(prStatus)
+			_, _ = fmt.Fprintf(w, `{"number":42,"changed_files":%d}`, changedFiles)
+		case "/repos/acme/platform/pulls/42/files":
+			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			page = max(page, 1)
+			first, last := (page-1)*100, min(page*100, files)
+			if last < files {
+				next := r.URL.Query()
+				next.Set("page", strconv.Itoa(page+1))
+				w.Header().Set("Link", fmt.Sprintf(`<http://%s%s?%s>; rel="next"`, r.Host, r.URL.Path, next.Encode()))
+			}
+			entries := make([]string, 0, max(last-first, 0))
+			for i := first; i < last; i++ {
+				entries = append(entries, fmt.Sprintf(`{"filename":"f%d"}`, i))
+			}
+			_, _ = io.WriteString(w, "["+strings.Join(entries, ",")+"]")
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestListPullRequestFiles_Completeness(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		files, changedFiles int
+		wantComplete        bool
+		wantPRReads         int
+	}{
+		{"2999 files", 2999, 2999, true, 0},
+		{"3000 files, changed_files 3000", 3000, 3000, true, 1},
+		{"3000 files, changed_files 3001", 3000, 3001, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var prReads int
+			srv := filesServer(t, tc.files, tc.changedFiles, http.StatusOK, &prReads)
+			got, complete, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
+			if err != nil {
+				t.Fatalf("ListChangedFiles: %v", err)
+			}
+			if len(got) != tc.files {
+				t.Errorf("files = %d, want %d", len(got), tc.files)
+			}
+			if complete != tc.wantComplete {
+				t.Errorf("complete = %v, want %v", complete, tc.wantComplete)
+			}
+			if prReads != tc.wantPRReads {
+				t.Errorf("PR reads = %d, want %d", prReads, tc.wantPRReads)
+			}
+		})
+	}
+
+	t.Run("PR read fails", func(t *testing.T) {
+		var prReads int
+		srv := filesServer(t, 3000, 0, http.StatusUnauthorized, &prReads)
+		got, _, err := newForge(t, srv).ListChangedFiles(context.Background(), "acme/platform", 42)
+		if !errors.Is(err, forge.ErrUnauthorized) || got != nil {
+			t.Fatalf("ListChangedFiles = %d files, %v; want nil, %v", len(got), err, forge.ErrUnauthorized)
+		}
+	})
 }
 
 // listedPR is a listed pull request of acme/platform, its head in headRepo.
@@ -411,7 +487,7 @@ func TestNotOwnerRepoPath(t *testing.T) {
 			if _, err := f.GetPullRequest(ctx, repo, 42); !errors.Is(err, forge.ErrNotFound) {
 				t.Errorf("GetPullRequest error = %v, want %v", err, forge.ErrNotFound)
 			}
-			if _, err := f.ListChangedFiles(ctx, repo, 42); !errors.Is(err, forge.ErrNotFound) {
+			if _, _, err := f.ListChangedFiles(ctx, repo, 42); !errors.Is(err, forge.ErrNotFound) {
 				t.Errorf("ListChangedFiles error = %v, want %v", err, forge.ErrNotFound)
 			}
 			if _, err := f.ListOpenPullRequests(ctx, repo); !errors.Is(err, forge.ErrNotFound) {

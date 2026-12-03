@@ -104,16 +104,21 @@ func (s *teardownStep) removed() bool {
 	return s.ran && s.err == nil && len(s.result.Removed) > 0
 }
 
-// newSteps returns the teardown steps of the PR tt from each of slugs, with
-// reason, triggered by a webhook, each editing the PR's comment.
-func newSteps(tt Target, slugs []string, reason string) []*teardownStep {
+// newSteps returns the teardown steps of the PR tt from each of slugs, each
+// with its reason, triggered by a webhook, each editing the PR's comment.
+func newSteps(tt Target, slugs []string, reason func(slug string) string) []*teardownStep {
 	steps := make([]*teardownStep, 0, len(slugs))
 	for _, slug := range slugs {
 		t := tt
 		t.Slug = slug
-		steps = append(steps, &teardownStep{tt: t, reason: reason, trigger: triggerWebhook, commentPR: true})
+		steps = append(steps, &teardownStep{tt: t, reason: reason(slug), trigger: triggerWebhook, commentPR: true})
 	}
 	return steps
+}
+
+// sameReason is the reason of every slug: reason.
+func sameReason(reason string) func(string) string {
+	return func(string) string { return reason }
 }
 
 // removedSlugs returns, sorted and deduplicated, the previews steps removed
@@ -143,7 +148,7 @@ func teardownPRs(ctx context.Context, api TeardownAPI, tt Target, slugs []string
 	res, err := api.Store.Apply(ctx, Op{
 		Kind: OpTeardown,
 		Change: func(tree Tree) (Summary, error) {
-			steps = newSteps(tt, slugs, reason)
+			steps = newSteps(tt, slugs, sameReason(reason))
 			for _, s := range steps {
 				s.run(tree, api.Forge.ParsePRURL)
 			}
@@ -151,7 +156,7 @@ func teardownPRs(ctx context.Context, api TeardownAPI, tt Target, slugs []string
 		},
 	})
 	if steps == nil {
-		steps = newSteps(tt, slugs, reason)
+		steps = newSteps(tt, slugs, sameReason(reason))
 	}
 	for _, s := range steps {
 		afterTeardown(ctx, api, s, res, err, true)

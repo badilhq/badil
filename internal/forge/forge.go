@@ -12,17 +12,13 @@ import (
 	"strings"
 )
 
-// MaxListedFiles is the most files a forge lists for a pull request: GitHub
-// responses "include a maximum of 3000 files".
-const MaxListedFiles = 3000
-
 // Sentinel errors. Callers test them with errors.Is.
 var (
 	// ErrUnverified is a webhook delivery whose signature is missing or bad.
 	ErrUnverified = errors.New("forge: webhook signature rejected")
-	// ErrForbidden is a webhook delivery from an installation that is not
-	// allowed.
-	ErrForbidden = errors.New("forge: installation not allowed")
+	// ErrForbidden is a webhook delivery the forge's adapter does not allow,
+	// such as one sent for another tenant of the forge.
+	ErrForbidden = errors.New("forge: delivery not allowed")
 	// ErrNotFound is a pull request, or a comment target, that does not
 	// exist.
 	ErrNotFound = errors.New("forge: not found")
@@ -36,12 +32,12 @@ type Forge interface {
 	// GetPullRequest reads repo#number, repo being the repository's path on
 	// the forge. Lookup failures are returned as errors.
 	GetPullRequest(ctx context.Context, repo string, number int) (*PullRequest, error)
-	// ListChangedFiles lists the files repo#number changes, every page, at
-	// most MaxListedFiles. A failure on any page is returned as an error.
-	ListChangedFiles(ctx context.Context, repo string, number int) ([]ChangedFile, error)
+	// ListChangedFiles lists the files repo#number changes, every page. The
+	// bool is false when the list is incomplete: the PR changes more files
+	// than the forge lists. A failure on any page is returned as an error.
+	ListChangedFiles(ctx context.Context, repo string, number int) (files []ChangedFile, complete bool, err error)
 	// ListOpenPullRequests lists the open pull requests of repo, every page.
-	// Their ChangedFiles is 0: the listing does not return it. A failure on
-	// any page is returned as an error.
+	// A failure on any page is returned as an error.
 	ListOpenPullRequests(ctx context.Context, repo string) ([]PullRequest, error)
 	// LabelledBy returns who last added one of labels to repo#number: the
 	// actor's login and the label name of the newest labeled event of the
@@ -71,7 +67,8 @@ type WebhookParser interface {
 	// ParseWebhook verifies, parses and checks a webhook delivery. A bad or
 	// missing signature returns ErrUnverified and a zero Event. Otherwise the
 	// Event has its Name, also with a parse error, or with ErrForbidden for a
-	// delivery from an installation that is not allowed.
+	// delivery the adapter does not allow. The adapter translates the
+	// forge's deliveries into these neutral events.
 	ParseWebhook(r *http.Request) (Event, error)
 }
 
@@ -94,8 +91,6 @@ type PullRequest struct {
 	HeadRepo string
 	// Number is the PR's number in Repo.
 	Number int
-	// ChangedFiles is the number of files the PR changes (changed_files).
-	ChangedFiles int
 }
 
 // Fork reports whether p's head repository is not its base repository.
@@ -122,22 +117,49 @@ const (
 	KindPullRequest
 	// KindPush is a push delivery; Event.Push is set.
 	KindPush
-	// KindIssueComment is an issue_comment delivery; Event.Comment is set.
-	KindIssueComment
+	// KindComment is a new comment on a pull request; Event.Comment is set.
+	KindComment
+)
+
+// Names of webhook deliveries, the event label of the webhook deliveries
+// metric.
+const (
+	// EventPullRequest is a pull request delivery, acted on or not.
+	EventPullRequest = "pull_request"
+	// EventPush is a push delivery.
+	EventPush = "push"
+	// EventComment is a comment delivery, acted on or not.
+	EventComment = "comment"
+	// EventOther is any other delivery.
+	EventOther = "other"
+)
+
+// Actions of a pull request event.
+const (
+	// ActionOpened is a pull request opened.
+	ActionOpened = "opened"
+	// ActionReopened is a closed pull request reopened.
+	ActionReopened = "reopened"
+	// ActionUpdated is a pull request with a new head, a label change, or
+	// both: PullRequestEvent.NewHead, LabelsAdded and LabelsRemoved say
+	// which. An adapter never sends one without any of them.
+	ActionUpdated = "updated"
+	// ActionClosed is a pull request closed, merged or not.
+	ActionClosed = "closed"
 )
 
 // Event is a webhook delivery.
 type Event struct {
 	// Name is the delivery's event, the event label of the webhook
-	// deliveries metric: ping, installation, installation_repositories,
-	// pull_request, push, issue_comment or other.
+	// deliveries metric: EventPullRequest, EventPush, EventComment or
+	// EventOther.
 	Name string
 	Kind Kind
 	// PullRequest is set when Kind is KindPullRequest.
 	PullRequest PullRequestEvent
 	// Push is set when Kind is KindPush.
 	Push PushEvent
-	// Comment is set when Kind is KindIssueComment.
+	// Comment is set when Kind is KindComment.
 	Comment CommentEvent
 }
 
@@ -146,10 +168,14 @@ type PullRequestEvent struct {
 	// Repo is the repository's path on the forge.
 	Repo   string
 	Number int
-	// Action is the webhook action (opened, labeled, ...).
+	// Action is ActionOpened, ActionReopened, ActionUpdated or ActionClosed.
 	Action string
-	// Label is the added or removed label, on labeled and unlabeled.
-	Label string
+	// NewHead is true on ActionUpdated when the PR has a new head commit.
+	NewHead bool
+	// LabelsAdded and LabelsRemoved hold the names of the labels added to
+	// and removed from the PR, on ActionUpdated.
+	LabelsAdded   []string
+	LabelsRemoved []string
 	// Labels holds the names of the PR's labels.
 	Labels  []string
 	HeadRef string
@@ -172,20 +198,16 @@ type PushEvent struct {
 	Deleted bool
 }
 
-// CommentEvent is an issue_comment delivery's payload.
+// CommentEvent is a new comment on a pull request.
 type CommentEvent struct {
 	// Repo is the repository's path on the forge.
 	Repo string
-	// Number is the issue's or pull request's number.
+	// Number is the pull request's number.
 	Number int
-	// Action is the webhook action (created, edited, deleted).
-	Action string
 	// Body is the comment's text.
 	Body string
 	// Commenter is the comment author's login.
 	Commenter string
-	// PullRequest is true when the comment is on a pull request.
-	PullRequest bool
-	// Open is true when the issue or pull request is open.
+	// Open is true when the pull request is open.
 	Open bool
 }

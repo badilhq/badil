@@ -39,7 +39,7 @@ func TestReconcile_PreviewLimitRefusesNewPreview(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"),
+		labelAdded("front", "preview:pricing", "preview:pricing"),
 	)
 
 	if want := []string{"apply", "upsert"}; !slices.Equal(f.calls, want) {
@@ -83,7 +83,7 @@ func TestReconcile_PreviewLimitDeploys(t *testing.T) {
 			lifecycle.ReconcilePR(
 				context.Background(),
 				f.api(t),
-				event("labeled", "front", "preview:pricing", "preview:pricing"),
+				labelAdded("front", "preview:pricing", "preview:pricing"),
 			)
 
 			if want := []string{"apply", "fanout"}; !slices.Equal(f.calls, want) {
@@ -120,7 +120,7 @@ func TestReconcile_PreviewLimitOnRetriedTree(t *testing.T) {
 	lifecycle.ReconcilePR(
 		context.Background(),
 		f.api(t),
-		event("labeled", "front", "preview:pricing", "preview:pricing"),
+		labelAdded("front", "preview:pricing", "preview:pricing"),
 	)
 
 	if got := f.g.subjects(); !slices.Equal(got, []string{"test"}) {

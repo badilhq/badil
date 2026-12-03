@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/badilhq/badil/internal/app"
@@ -150,6 +151,13 @@ func TestWebhookDispatch(t *testing.T) {
 			wantAttrs: map[string]string{"action": "opened", "repo": "acme/backend-1", "head_ref": "feature/x"},
 		},
 		{
+			name:      "pull_request synchronize",
+			eventType: "pull_request",
+			body:      `{"action":"synchronize","number":7,"installation":{"id":123},"repository":{"full_name":"acme/backend-1"},"pull_request":{"head":{"ref":"feature/x","sha":"deadbeef"},"user":{"login":"octocat"}}}`,
+			wantMsg:   "webhook pull_request",
+			wantAttrs: map[string]string{"action": "updated", "repo": "acme/backend-1", "head_ref": "feature/x"},
+		},
+		{
 			name:      "issue_comment",
 			eventType: "issue_comment",
 			body: `{"action":"created","installation":{"id":123},"repository":{"full_name":"acme/backend-1"},` +
@@ -268,6 +276,58 @@ func TestWebhookMissingOptionalFields(t *testing.T) {
 	}
 }
 
+// attrKeys returns the keys of r's attributes, in order.
+func attrKeys(r slog.Record) []string {
+	var keys []string
+	r.Attrs(func(a slog.Attr) bool {
+		keys = append(keys, a.Key)
+		return true
+	})
+	return keys
+}
+
+func TestWebhookPullRequestLogLines(t *testing.T) {
+	const pr = `"number":7,"installation":{"id":123},"repository":{"full_name":"acme/backend-1"},` +
+		`"pull_request":{"head":{"ref":"feature/x","sha":"deadbeef"},"user":{"login":"octocat"}}}`
+
+	t.Run("handled action", func(t *testing.T) {
+		srv, records := newWebhookServer(t)
+		req := signedRequest("pull_request", []byte(`{"action":"labeled",`+pr))
+		srv.Handler().ServeHTTP(httptest.NewRecorder(), req)
+		r, ok := findRecord(records(), "webhook pull_request")
+		if !ok {
+			t.Fatal("expected 'webhook pull_request' log record")
+		}
+		want := []string{"action", "repo", "pr_number", "head_ref", "head_sha", "pr_author"}
+		if got := attrKeys(r); !slices.Equal(got, want) {
+			t.Errorf("attrs = %v, want %v", got, want)
+		}
+		if got := recordAttrs(r)["action"].String(); got != "updated" {
+			t.Errorf("action = %q, want updated", got)
+		}
+	})
+
+	t.Run("ignored action", func(t *testing.T) {
+		srv, records := newWebhookServer(t)
+		req := signedRequest("pull_request", []byte(`{"action":"edited",`+pr))
+		srv.Handler().ServeHTTP(httptest.NewRecorder(), req)
+		if _, logged := findRecord(records(), "webhook pull_request"); logged {
+			t.Error("'webhook pull_request' logged for an ignored action")
+		}
+		r, ok := findRecord(records(), "webhook pull_request ignored")
+		if !ok {
+			t.Fatal("expected 'webhook pull_request ignored' log record")
+		}
+		if got, want := attrKeys(r), []string{"action", "repo", "pr_number"}; !slices.Equal(got, want) {
+			t.Errorf("attrs = %v, want %v", got, want)
+		}
+		if a := recordAttrs(r); a["action"].String() != "edited" || a["repo"].String() != "acme/backend-1" ||
+			a["pr_number"].Int64() != 7 || r.Level != slog.LevelInfo {
+			t.Errorf("record = %v %v", r.Level, a)
+		}
+	})
+}
+
 func TestWebhookForeignInstallation(t *testing.T) {
 	srv, records := newWebhookServer(t)
 	rec := httptest.NewRecorder()
@@ -276,6 +336,9 @@ func TestWebhookForeignInstallation(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+	if got := rec.Body.String(); got != "delivery not allowed\n" {
+		t.Errorf("body = %q, want %q", got, "delivery not allowed\n")
 	}
 	r, ok := findRecord(records(), "webhook installation rejected")
 	if !ok {
