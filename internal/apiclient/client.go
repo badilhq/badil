@@ -4,6 +4,7 @@ package apiclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,27 +22,42 @@ const maxBodyBytes = 8 << 20
 // PreviewsPath is the route of the list of previews (GET /v1/previews).
 const PreviewsPath = "/v1/previews"
 
-// Client calls badil's API at a server's base URL, with a token.
-type Client struct {
-	server string
-	token  string
+// TokenFunc returns the bearer token of one request, within ctx; an empty
+// token sends none.
+type TokenFunc func(ctx context.Context) (string, error)
+
+// StaticToken returns a TokenFunc that always returns token.
+func StaticToken(token string) TokenFunc {
+	return func(context.Context) (string, error) { return token, nil }
 }
 
-// New returns a client of the badil at the base URL server, that sends token
-// as a bearer token when it is set.
-func New(server, token string) *Client {
+// Client calls badil's API at a server's base URL, with a token obtained
+// before each request.
+type Client struct {
+	server string
+	token  TokenFunc
+}
+
+// New returns a client of the badil at the base URL server, that calls token
+// before each request and sends its result as a bearer token when it is set.
+func New(server string, token TokenFunc) *Client {
 	return &Client{server: server, token: token}
 }
 
-// Get sends GET path to the server with the token, within ctx, and returns
-// the answer's status and body.
+// Get sends GET path to the server with a token from the client's
+// TokenFunc, within ctx, and returns the answer's status and body. An error
+// of the TokenFunc is returned as a *TokenError.
 func (c *Client) Get(ctx context.Context, path string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(c.server, "/")+path, http.NoBody)
 	if err != nil {
 		return 0, nil, err
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	token, err := c.token(ctx)
+	if err != nil {
+		return 0, nil, &TokenError{Err: err}
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -56,10 +72,10 @@ func (c *Client) Get(ctx context.Context, path string) (int, []byte, error) {
 }
 
 // Wait requests path until an answer in a state final reports final, an
-// error answer that is not a 5xx, or ctx's end, retrying request errors and
-// 5xx answers every interval and passing every other 200 answer to progress.
-// It returns the final answer and its body, or, on ctx's end, a
-// *TimeoutError.
+// error answer that is not a 5xx, a *TokenError or ctx's end, retrying other
+// request errors and 5xx answers every interval and passing every other 200
+// answer to progress. It returns the final answer and its body, or, on ctx's
+// end, a *TimeoutError.
 func (c *Client) Wait(
 	ctx context.Context,
 	path string,
@@ -74,6 +90,8 @@ func (c *Client) Wait(
 		switch {
 		case ctx.Err() != nil:
 			return nil, nil, &TimeoutError{LastBody: lastBody, LastErr: lastErr}
+		case errors.As(err, new(*TokenError)):
+			return nil, nil, err
 		case err != nil:
 			lastErr = err
 		case status >= http.StatusInternalServerError:
@@ -143,3 +161,12 @@ func (e *TimeoutError) Error() string {
 }
 
 func (e *TimeoutError) Unwrap() error { return e.LastErr }
+
+// TokenError is the error of a request whose TokenFunc failed.
+type TokenError struct {
+	Err error
+}
+
+func (e *TokenError) Error() string { return e.Err.Error() }
+
+func (e *TokenError) Unwrap() error { return e.Err }

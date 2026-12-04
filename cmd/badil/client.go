@@ -58,9 +58,13 @@ func exitCode(err error) int {
 
 // clientFlags are the flags of the commands that call the read API.
 type clientFlags struct {
-	server string
-	token  string
-	json   bool
+	server   string
+	token    string
+	audience string
+	json     bool
+
+	// tokenFunc is the token source resolve picks.
+	tokenFunc apiclient.TokenFunc
 }
 
 // addClientFlags registers f's flags on cmd.
@@ -68,11 +72,16 @@ func addClientFlags(cmd *cobra.Command, f *clientFlags) {
 	cmd.Flags().
 		StringVar(&f.server, "server", "", "base URL of badil, e.g. https://badil.example.com (env BADIL_SERVER)")
 	cmd.Flags().StringVar(&f.token, "token", "", "read or deploy token of badil (env BADIL_TOKEN)")
+	cmd.Flags().StringVar(&f.audience, "audience", "",
+		"audience of the GitHub Actions ID token, used without a token (env BADIL_AUDIENCE; default: the server URL)")
 	cmd.Flags().BoolVar(&f.json, "json", false, "print the response body")
 }
 
-// resolve fills the flags left empty from BADIL_SERVER and BADIL_TOKEN, and
-// returns an error when the server is still unset.
+// resolve fills the flags left empty from BADIL_SERVER, BADIL_TOKEN and
+// BADIL_AUDIENCE, and picks the token source: the token when set, else the
+// GitHub Actions ID token when the Actions runtime offers one. It returns an
+// error when the server is still unset, and an exit-3 error when there is no
+// token source.
 func (f *clientFlags) resolve() error {
 	if f.server == "" {
 		f.server = os.Getenv("BADIL_SERVER")
@@ -80,15 +89,30 @@ func (f *clientFlags) resolve() error {
 	if f.token == "" {
 		f.token = os.Getenv("BADIL_TOKEN")
 	}
+	if f.audience == "" {
+		f.audience = os.Getenv("BADIL_AUDIENCE")
+	}
 	if f.server == "" {
 		return errors.New("--server or BADIL_SERVER is required")
+	}
+	if f.audience == "" {
+		f.audience = strings.TrimRight(f.server, "/")
+	}
+	requestURL, requestToken := os.Getenv(envIDTokenRequestURL), os.Getenv(envIDTokenRequestToken)
+	switch {
+	case f.token != "":
+		f.tokenFunc = apiclient.StaticToken(f.token)
+	case requestURL != "" && requestToken != "":
+		f.tokenFunc = actionsIDToken(requestURL, requestToken, f.audience)
+	default:
+		return &codeError{code: exitError, err: errNoToken}
 	}
 	return nil
 }
 
-// client returns the API client of f's server and token.
+// client returns the API client of f's server and token source.
 func (f *clientFlags) client() *apiclient.Client {
-	return apiclient.New(f.server, f.token)
+	return apiclient.New(f.server, f.tokenFunc)
 }
 
 // listCmd prints the previews of badil (GET /v1/previews).
@@ -103,6 +127,9 @@ func listCmd() *cobra.Command {
 				return err
 			}
 			status, body, err := f.client().Get(cmd.Context(), apiclient.PreviewsPath)
+			if _, ok := errors.AsType[*apiclient.TokenError](err); ok {
+				return &codeError{code: exitError, err: err}
+			}
 			if err != nil {
 				return err
 			}
@@ -195,7 +222,12 @@ ready, until --timeout.
 
 Exit codes: 0 ready or skipped; 1 failed or refused; 2 the timeout passed while
 pending or progressing; 3 not found, unauthorized, an invalid query, bad flags,
-or the timeout passed while the last request failed.`,
+no token, a failed ID token request, or the timeout passed while the last
+request failed.
+
+The token is --token or BADIL_TOKEN; without one, in GitHub Actions with
+permissions id-token: write, a new GitHub Actions ID token for --audience is
+requested before each request.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.NoArgs(cmd, args); err != nil {
 				return &codeError{code: exitError, err: err}
