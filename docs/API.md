@@ -6,18 +6,37 @@
 |---|---|---|---|
 | [`GET /healthz`](#get-healthz) | `LISTEN_ADDR` | always | health check |
 | [`GET /metrics`](#get-metrics) | `METRICS_ADDR` | always, unless `METRICS_ADDR` is `""` | Prometheus metrics |
-| [`POST /v1/deploy`](#post-v1deploy) | `LISTEN_ADDR` | `BADIL_DEPLOY_TOKEN` | manual deploy |
+| [`POST /v1/deploy`](#post-v1deploy) | `LISTEN_ADDR` | `BADIL_DEPLOY_TOKEN` or `GITHUB_OIDC_DEPLOY` | manual deploy |
 | [`POST /v1/sync`](#post-v1sync) | `LISTEN_ADDR` | `BADIL_DEPLOY_TOKEN` | sync previews with `badil.yaml` |
-| [`GET /v1/previews`](#get-v1previews) | `LISTEN_ADDR` | `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` | list previews and their status |
-| [`GET /v1/previews/{slug}`](#get-v1previewsslug) | `LISTEN_ADDR` | `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` | one preview and its status |
-| [`GET /v1/previews/{slug}/wait`](#get-v1previewsslugwait) | `LISTEN_ADDR` | `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` | wait for a preview to be ready |
-| [`GET /v1/wait`](#get-v1wait) | `LISTEN_ADDR` | `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` | wait for a PR's preview to be ready |
+| [`GET /v1/previews`](#get-v1previews) | `LISTEN_ADDR` | `BADIL_READ_TOKEN`, `BADIL_DEPLOY_TOKEN` or `GITHUB_OIDC_AUDIENCE` | list previews and their status |
+| [`GET /v1/previews/{slug}`](#get-v1previewsslug) | `LISTEN_ADDR` | `BADIL_READ_TOKEN`, `BADIL_DEPLOY_TOKEN` or `GITHUB_OIDC_AUDIENCE` | one preview and its status |
+| [`GET /v1/previews/{slug}/wait`](#get-v1previewsslugwait) | `LISTEN_ADDR` | `BADIL_READ_TOKEN`, `BADIL_DEPLOY_TOKEN` or `GITHUB_OIDC_AUDIENCE` | wait for a preview to be ready |
+| [`GET /v1/wait`](#get-v1wait) | `LISTEN_ADDR` | `BADIL_READ_TOKEN`, `BADIL_DEPLOY_TOKEN` or `GITHUB_OIDC_AUDIENCE` | wait for a PR's preview to be ready |
 | [`POST /webhooks/<forge>`](#post-webhooksforge) | `LISTEN_ADDR` | always | the forge's deliveries, `/webhooks/github` for the GitHub App |
 | [`POST /webhooks/status`](#post-webhooksstatus) | `LISTEN_ADDR` | `BADIL_STATUS_TOKEN` | renderer status callback |
 
 Each endpoint below follows the same pattern: availability, auth, request, response and errors.
 
-With neither `BADIL_DEPLOY_TOKEN` nor `BADIL_READ_TOKEN` set, every `/v1` route answers 404. `POST /v1/deploy` and `POST /v1/sync` accept only the deploy token; the `GET /v1` routes accept either token.
+With none of `BADIL_DEPLOY_TOKEN`, `BADIL_READ_TOKEN` and `GITHUB_OIDC_AUDIENCE` set, every `/v1` route answers 404. `POST /v1/deploy` and `POST /v1/sync` accept only the deploy token; the `GET /v1` routes accept either token.
+
+### OIDC callers
+
+With `GITHUB_OIDC_AUDIENCE` set (`FORGE=github`), every `/v1` route also accepts a GitHub Actions ID token as its Bearer credential (see [CI identity with GitHub Actions OIDC](INSTALL.md#ci-identity-with-github-actions-oidc-optional)):
+
+1. A credential equal to `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` (when the route accepts it) is that token, with full access, as without OIDC.
+2. Any other credential is verified as an ID token: an RS256 signature by GitHub's issuer, the audience `GITHUB_OIDC_AUDIENCE`, not expired, the claims `repository`, `repository_id` and `actor` set, and a `repository_id` equal to the ID GitHub has for `repository` now. A token that does not verify gets 401 `unauthorized`, logged `caller rejected`. When the issuer or GitHub cannot be reached, it gets `503 {"error": "oidc verification unavailable"}`, logged `caller verification failed`.
+3. A verified token is a job of its repository `R`. On every `/v1` route, `R` must have a service in `badil.yaml` (a service whose `repo` is `R`, ignoring case), else `403 {"error": "repository <R> has no service in badil.yaml"}`; a `badil.yaml` that can't be read answers 503 as `GET /v1/previews`.
+
+Then each route restricts the job to `R`, every comparison ignoring case:
+
+| Route | OIDC caller of `R` |
+|---|---|
+| `GET /v1/previews` | only the previews with a pinned entry whose PR repository (`pinned.pr.repo`) is `R` |
+| `GET /v1/previews/{slug}` | 404 `{"error": "preview not found"}` unless the preview has such an entry |
+| `GET /v1/wait` | `repo` must be `R`, else `403 {"error": "repository <R> may not read <repo>"}`, after the query's 400s |
+| `GET /v1/previews/{slug}/wait` | `403 {"error": "wait by slug needs BADIL_READ_TOKEN or BADIL_DEPLOY_TOKEN"}` |
+| `POST /v1/deploy` | only with `GITHUB_OIDC_DEPLOY=true`, only `R`'s services, never a fork PR (see [`POST /v1/deploy`](#post-v1deploy)) |
+| `POST /v1/sync` | `403 {"error": "sync needs BADIL_DEPLOY_TOKEN"}` |
 
 ## `GET /healthz`
 
@@ -37,13 +56,17 @@ With neither `BADIL_DEPLOY_TOKEN` nor `BADIL_READ_TOKEN` set, every `/v1` route 
 
 The manual trigger: it pins one service of a preview at a commit.
 
-- **Availability:** only when `BADIL_DEPLOY_TOKEN` is set; 404 otherwise.
-- **Auth:** `Authorization: Bearer $BADIL_DEPLOY_TOKEN`.
+- **Availability:** when `BADIL_DEPLOY_TOKEN` is set, or `GITHUB_OIDC_DEPLOY=true`; 404 otherwise.
+- **Auth:** `Authorization: Bearer $BADIL_DEPLOY_TOKEN`, or a GitHub Actions ID token (see [OIDC callers](#oidc-callers)).
 - **Request:** a JSON object with `service`, `pr_number`, `commit_sha` and `workflow_run_url`, all required. Any other field gets `400 {"error": "invalid body: json: unknown field \"<field>\""}`.
 - **Response:** `{ "preview_slug", "gitops_commit_url", "warnings": [...] }`. `warnings` holds the PR comment fan-out failures.
 - **Errors:**
   - `400 {"error": "invalid pr_number: <value>"}`: `pr_number` is not a positive integer, checked with the body before the service.
   - `400 {"error": "service <service> repo is not a repository of the forge"}`: the service's `repo` in `badil.yaml` is not a repository URL of the forge.
+  - For an OIDC caller of `R` only:
+    - `403 {"error": "deploy over oidc is off"}`: `GITHUB_OIDC_DEPLOY` is off, checked before the body;
+    - `403 {"error": "repository <R> may not deploy <service>"}`: the service's repository is not `R`, checked after the 404 of a service not in `badil.yaml` and before the PR is read;
+    - `403 {"error": "pull request <R>#<n> is from a fork"}`: PR `pr_number` comes from a fork, checked after the PR is read.
   - `404 {"error": "pull request <repo path>#<n> not found"}`: the service's repository has no PR `pr_number`.
   - `502 {"error": "read pull request: <error>"}`: the PR cannot be read; logged `deploy failed` with `op` `read pull request`.
   - `409 {"error": "preview limit (<max>) reached"}` when `preview.maxPreviews` is reached and `previews/<slug>/` does not exist. `409 {"error": "namespace <slug> exists and is not a preview"}` when `previews/<slug>/` does not exist and the namespace `<slug>` exists without the preview label; `502 {"error": "namespace check failed: <error>"}` when that namespace cannot be read. A write the gitops remote refused for badil's credentials answers 502.
@@ -83,7 +106,7 @@ When `previews/<slug>/values.yaml` does not exist, after the cap check, the depl
 Syncs every preview, or one, with `badil.yaml` now, and answers when done.
 
 - **Availability:** only when `BADIL_DEPLOY_TOKEN` is set; 404 otherwise.
-- **Auth:** `Authorization: Bearer $BADIL_DEPLOY_TOKEN`.
+- **Auth:** `Authorization: Bearer $BADIL_DEPLOY_TOKEN`. An OIDC caller gets `403 {"error": "sync needs BADIL_DEPLOY_TOKEN"}`.
 - **Request:** an empty body or `{}` syncs every preview. `{ "slug": "<slug>" }` syncs that preview. An unknown field gets 400.
 - **Response:** `{ "synced": [<slugs rewritten>], "unchanged": <count>, "failed": [<slugs>] }`.
 - **Errors:**
@@ -97,8 +120,8 @@ It ignores and keeps the push SHA. See [Config sync](CLEANUP.md#config-sync).
 
 Lists the previews, read from badil's clone of the gitops repo and its status memory. It makes no GitHub or Kubernetes call.
 
-- **Availability:** when `BADIL_READ_TOKEN` or `BADIL_DEPLOY_TOKEN` is set; 404 otherwise.
-- **Auth:** `Authorization: Bearer <token>`, either token, compared in constant time. A missing or wrong token gets 401.
+- **Availability:** when `BADIL_READ_TOKEN`, `BADIL_DEPLOY_TOKEN` or `GITHUB_OIDC_AUDIENCE` is set; 404 otherwise.
+- **Auth:** `Authorization: Bearer <token>`, either token, compared in constant time, or a GitHub Actions ID token, which lists only its repository's previews (see [OIDC callers](#oidc-callers)). A missing or wrong token gets 401.
 - **Request:** no body.
 - **Response:** `{"previews": [<preview>, ...]}`, sorted by slug: one [preview](#preview-json) per `previews/<slug>/values.yaml`.
 - **Errors:** 503 `{"error": "<message>"}` when the clone can't be read (a failed `ls-remote` or fetch, or a read error of `badil.yaml` or a preview file), logged as `read failed` with `route` and `err`.
@@ -143,7 +166,7 @@ Returns one preview, as `GET /v1/previews` does.
 
 - **Availability and auth:** as [`GET /v1/previews`](#get-v1previews).
 - **Response:** the [preview](#preview-json).
-- **Errors:** 404 `{"error": "preview not found"}` when `previews/<slug>/values.yaml` does not exist; 503 as `GET /v1/previews`.
+- **Errors:** 404 `{"error": "preview not found"}` when `previews/<slug>/values.yaml` does not exist, or, for an OIDC caller, when the preview pins no PR of its repository; 503 as `GET /v1/previews`.
 
 ## `GET /v1/wait`
 
@@ -155,6 +178,7 @@ Waits for a PR's preview to be ready, by long poll: badil holds the request for 
 - **Errors:**
   - 400 `{"error": "<message>"}` when `repo` or `pr` is missing, or `pr` is not a positive integer;
   - 400 `{"error": "repo must be a repository path (owner/repo or group/.../repo)"}` when `repo` is not two or more non-empty segments separated by `/`;
+  - 403 `{"error": "repository <R> may not read <repo>"}` for an OIDC caller of `R` when `repo` is not `R`;
   - 503 as `GET /v1/previews`, at the first evaluation or any later one.
 
 ### Wait states
@@ -209,7 +233,7 @@ Waits for a preview to be ready, by long poll, as [`GET /v1/wait`](#get-v1wait).
 
 - **Availability and auth:** as [`GET /v1/previews`](#get-v1previews).
 - **Response:** 200 with the [wait response](#wait-response): `pending` when the preview has no pinned entry yet, otherwise the state of its wait set, which holds every pinned entry and the transitive `needs` of the pinned catalog services.
-- **Errors:** 404 `{"error": "preview not found"}` when the preview does not exist, also when a later evaluation finds it deleted; 503 as `GET /v1/previews`.
+- **Errors:** 404 `{"error": "preview not found"}` when the preview does not exist, also when a later evaluation finds it deleted; 403 `{"error": "wait by slug needs BADIL_READ_TOKEN or BADIL_DEPLOY_TOKEN"}` for an OIDC caller; 503 as `GET /v1/previews`.
 
 ### `badil wait`
 

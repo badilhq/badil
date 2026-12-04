@@ -103,15 +103,13 @@ func serveCmd() *cobra.Command {
 				Store: st, Forge: p, Metrics: m, Namespaces: namespaces, Wake: wake, Status: previewStatus,
 				Expiry: expiry,
 			})
-			srv := server.NewServer(a, p, p, cfg.DeployToken,
-				server.WithMetrics(m),
-				server.WithStatusToken(cfg.StatusToken),
-				server.WithReadToken(cfg.ReadToken), server.WithPreviewTTL(ttl))
+			srv := server.NewServer(a, p, p, cfg.DeployToken, serverOptions(p, cfg, m, ttl)...)
 			catchUp := a.CatchUp()
 			httpSrv := server.NewHTTPServer(cfg.ListenAddr, srv)
 
-			if cfg.DeployToken == "" {
-				slog.InfoContext(ctx, "deploy API disabled", slog.String("reason", "BADIL_DEPLOY_TOKEN is unset"))
+			if !srv.DeployAPI() {
+				slog.InfoContext(ctx, "deploy API disabled",
+					slog.String("reason", "BADIL_DEPLOY_TOKEN is unset and GITHUB_OIDC_DEPLOY is off"))
 			}
 			if m != nil {
 				app.CountPreviews(ctx, st, m)
@@ -136,6 +134,21 @@ func serveCmd() *cobra.Command {
 			return shutdownErr
 		},
 	}
+}
+
+// serverOptions returns the server's options: the metrics m, the status and
+// read tokens of cfg, the sweep TTL ttl and, when the forge p has one, its
+// caller identity.
+func serverOptions(p forge.Provider, cfg *config.Config, m *metrics.Metrics, ttl time.Duration) []server.Option {
+	opts := []server.Option{
+		server.WithMetrics(m),
+		server.WithStatusToken(cfg.StatusToken),
+		server.WithReadToken(cfg.ReadToken), server.WithPreviewTTL(ttl),
+	}
+	if callers, ok := p.Callers(); ok {
+		opts = append(opts, server.WithCallers(callers))
+	}
+	return opts
 }
 
 // newProvider builds the forge cfg.Forge selects. config.Load accepts only

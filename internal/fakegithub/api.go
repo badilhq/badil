@@ -40,6 +40,7 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 		{"GET /app", s.requireJWT, s.getApp},
 		{"GET /app/installations", s.requireJWT, s.listInstallations},
 		{"GET /users/{login}", s.requireToken, s.getUser},
+		{"GET /repos/{owner}/{repo}", s.requireToken, s.getRepo},
 		{"GET /repos/{owner}/{repo}/pulls", s.requireToken, s.listPulls},
 		{"GET /repos/{owner}/{repo}/pulls/{number}", s.requireToken, s.getPull},
 		{"GET /repos/{owner}/{repo}/pulls/{number}/files", s.requireToken, s.listFiles},
@@ -149,6 +150,15 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.botUser())
+}
+
+// getRepo answers GET /repos/{owner}/{repo}: the repository, created on
+// first use.
+func (s *Server) getRepo(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	out := s.repoJSON(s.repo(r.PathValue("owner"), r.PathValue("repo")))
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, out)
 }
 
 // listPulls answers GET /repos/{owner}/{repo}/pulls: the open pull requests,
@@ -301,12 +311,13 @@ func (s *Server) botUser() *gh.User {
 }
 
 // repoJSON is repo as the API and webhooks return it.
-func (s *Server) repoJSON(owner, name string) *gh.Repository {
-	web := s.cfg.WebURL + "/" + owner + "/" + name
+func (s *Server) repoJSON(repo *repository) *gh.Repository {
+	web := s.cfg.WebURL + "/" + repo.owner + "/" + repo.name
 	return &gh.Repository{
-		Name:          gh.Ptr(name),
-		FullName:      gh.Ptr(owner + "/" + name),
-		Owner:         &gh.User{Login: gh.Ptr(owner)},
+		ID:            gh.Ptr(repo.id),
+		Name:          gh.Ptr(repo.name),
+		FullName:      gh.Ptr(repo.owner + "/" + repo.name),
+		Owner:         &gh.User{Login: gh.Ptr(repo.owner)},
 		HTMLURL:       gh.Ptr(web),
 		CloneURL:      gh.Ptr(web + ".git"),
 		DefaultBranch: gh.Ptr("main"),
@@ -336,11 +347,11 @@ func (s *Server) pullJSON(repo *repository, pr *pullRequest) *gh.PullRequest {
 		Head: &gh.PullRequestBranch{
 			Ref:  gh.Ptr(pr.headRef),
 			SHA:  gh.Ptr(pr.headSHA),
-			Repo: s.repoJSON(headOwner, headName),
+			Repo: s.repoJSON(s.repo(headOwner, headName)),
 		},
 		Base: &gh.PullRequestBranch{
 			Ref:  gh.Ptr(pr.baseRef),
-			Repo: s.repoJSON(repo.owner, repo.name),
+			Repo: s.repoJSON(repo),
 		},
 		CreatedAt: &gh.Timestamp{Time: pr.created.UTC()},
 		UpdatedAt: &gh.Timestamp{Time: pr.updated.UTC()},

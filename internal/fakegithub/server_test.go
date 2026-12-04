@@ -393,3 +393,71 @@ func TestPermissionUnknown(t *testing.T) {
 		t.Errorf("read after reset: status %d, body %s; want 200", status, body)
 	}
 }
+
+// repoBody is the part of a repository body TestGetRepo checks.
+type repoBody struct {
+	ID       int64  `json:"id"`
+	FullName string `json:"full_name"`
+}
+
+// getRepo returns the repository body of GET /repos/<path> with tok.
+func getRepo(t *testing.T, srv *httptest.Server, tok, path string) repoBody {
+	t.Helper()
+	status, body := do(t, srv, http.MethodGet, "/api/v3/repos/"+path, "token "+tok, "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /repos/%s: status %d, body %s; want 200", path, status, body)
+	}
+	var out repoBody
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatalf("repository %s: %v", body, err)
+	}
+	return out
+}
+
+// TestGetRepo checks GET /repos/{owner}/{repo}: an installation token is
+// required, the repository is created on first use with an id that stays,
+// and another repository gets another id, also in a pull request's base.
+func TestGetRepo(t *testing.T) {
+	srv := newMock(t, fakegithub.Config{})
+	if status, body := do(
+		t,
+		srv,
+		http.MethodGet,
+		"/api/v3/repos/acme/web",
+		"",
+		"",
+	); status != http.StatusUnauthorized ||
+		strings.TrimSpace(body) != badCredentials {
+		t.Errorf("without a token: status %d, body %s; want 401 %s", status, body, badCredentials)
+	}
+	tok := issueToken(t, srv)
+	web := getRepo(t, srv, tok, "acme/web")
+	if web.ID == 0 || web.FullName != "acme/web" {
+		t.Errorf("acme/web = %+v, want an id and full_name acme/web", web)
+	}
+	if again := getRepo(t, srv, tok, "ACME/Web"); again.ID != web.ID {
+		t.Errorf("acme/web read again has id %d, want %d", again.ID, web.ID)
+	}
+	api := getRepo(t, srv, tok, "acme/api")
+	if api.ID == 0 || api.ID == web.ID {
+		t.Errorf("acme/api id = %d, want one other than acme/web's %d", api.ID, web.ID)
+	}
+
+	status, body := do(t, srv, http.MethodPost, "/_mock/repos/acme/web/pulls", "",
+		`{"head_ref":"feature","head_sha":"`+strings.Repeat("a", 40)+`"}`)
+	if status/100 != 2 {
+		t.Fatalf("open: status %d, body %s", status, body)
+	}
+	status, body = do(t, srv, http.MethodGet, "/api/v3/repos/acme/web/pulls/1", "token "+tok, "")
+	var pr struct {
+		Base struct {
+			Repo repoBody `json:"repo"`
+		} `json:"base"`
+	}
+	if err := json.Unmarshal([]byte(body), &pr); status != http.StatusOK || err != nil {
+		t.Fatalf("GET pull 1: status %d, body %s, err %v", status, body, err)
+	}
+	if pr.Base.Repo.ID != web.ID {
+		t.Errorf("base repo id = %d, want %d", pr.Base.Repo.ID, web.ID)
+	}
+}

@@ -1,6 +1,6 @@
 # Operations reference
 
-This page lists what badil exposes to run it: its metrics, the preview status and spin-up time the renderer reports, the preview deployments Argo CD posts on GitHub, what the optional namespace guard refuses, and the Grafana dashboard. Their setup is in [Install](INSTALL.md#preview-status-optional).
+This page lists what badil exposes to run it: its metrics, the preview status and spin-up time the renderer reports, the preview deployments Argo CD posts on GitHub, what the optional namespace guard refuses, the API access log, and the Grafana dashboard. Their setup is in [Install](INSTALL.md#preview-status-optional).
 
 ## Metrics
 
@@ -13,6 +13,7 @@ Every label has a closed set of values. Go runtime (`go_*`) and process (`proces
 | Metric | Type | Labels | Description |
 |---|---|---|---|
 | `badil_webhook_deliveries_total` | counter | `event`, `status` | Forge webhook deliveries. `event` is `pull_request`, `push`, `comment` or `other` once the signature is verified, `unverified` before. On GitHub, `issue_comment` counts as `comment`; `ping`, `installation`, `installation_repositories` and any other event count as `other`. `status` is the HTTP status: `200`, `401` or `403`. |
+| `badil_caller_verifications_total` | counter | `result` | Verifications of a `/v1` Bearer credential that is no static token, by the forge's caller identity (GitHub Actions ID tokens, with `GITHUB_OIDC_AUDIENCE`): `ok`, `invalid` (answered 401) or `unavailable` (the issuer or GitHub could not be reached, answered 503). A static token is not counted. |
 | `badil_reconciles_total` | counter | `outcome` | One per pull request reconcile: `failed` (catalog or PR read error, PR files list error, a target preview file that can't be read, a failed namespace check, or a failed commit of a deploy), else `skipped`, else `deployed` (a service was written), else `torn_down`. |
 | `badil_reconcile_skips_total` | counter | `reason` | Skipped reconciles by reason: `other label`, `not labeled`, `repo not in catalog`, `fork pr`, `service held by another pr`, `preview limit reached`, `namespace in use`, `labeller without write access`, `conflicting preview labels`, `already deployed`, `no service changed`. |
 | `badil_pr_commands_total` | counter | `command`, `result` | [PR comment commands](EVENTS.md#pr-commands). `command` is `redeploy`. `result` is `queued` (the reconcile is queued, and counted in `badil_reconciles_total` once it runs), `refused` (the commenter has no write access), `ignored` (the PR is closed) or `failed` (the permission read failed). A comment that is not a command is not counted. |
@@ -222,6 +223,24 @@ With the [namespace guard example](../examples/namespace-guard/README.md), the r
 - the namespace keeps its uid, labels and annotations.
 
 Closing the PR deletes the preview and its parent Application; the namespace and what it holds stay. A preview whose namespace the application controller creates is not affected.
+
+## API access log
+
+badil logs one `http request` line per request (except `/healthz`): `method`, `path`, `status`, `bytes`, `duration_ms`, `request_id` and `remote_addr`. On a `/v1` route it adds who called:
+
+- `caller`: `read-token` or `deploy-token` for a static token, `oidc` for a CI job verified by its ID token ([OIDC callers](API.md#oidc-callers)). It is left out when no caller was resolved (no credential, or one that was rejected).
+- `repo` and `actor`, for `oidc` only: the job's repository and the login that ran it.
+
+The `POST /v1/deploy` lines `deploy succeeded`, `deploy failed` and `comment fan-out had failures` carry the same `caller`, `repo` and `actor` fields.
+
+A credential that is no static token logs, when verified by the caller identity:
+
+| Line | Level | When |
+|---|---|---|
+| `caller rejected` | warn | the token does not verify (bad signature, other audience, expired, missing claims, a `repository_id` that is not the repository's); answered 401. `err` holds the reason. |
+| `caller verification failed` | error | the issuer's discovery document or keys, or the repository on GitHub, could not be read; answered 503. `err` holds the error. |
+
+Each verification is also counted in `badil_caller_verifications_total`.
 
 ## Dashboard
 

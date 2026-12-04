@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -59,18 +60,37 @@ func repoPath(repo string) bool {
 }
 
 // handleWait answers GET /v1/wait: the state of a PR's preview, long-polled.
+// An OIDC caller may wait only on a PR of its repository.
 func (s *Server) handleWait(w http.ResponseWriter, r *http.Request) {
 	q, err := parsePRQuery(r.URL.Query())
 	if err != nil {
 		writeJSONError(r.Context(), w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if c := callerOf(r.Context()); c.oidc() && !strings.EqualFold(q.Repo, c.repo) {
+		writeJSONError(
+			r.Context(),
+			w,
+			http.StatusForbidden,
+			fmt.Sprintf("repository %s may not read %s", c.repo, q.Repo),
+		)
+		return
+	}
 	s.longPoll(w, r, func(ctx context.Context) (*app.WaitResult, error) { return s.app.EvaluatePRWait(ctx, q) })
 }
 
 // handleSlugWait answers GET /v1/previews/{slug}/wait: the state of a
-// preview, long-polled.
+// preview, long-polled. An OIDC caller may not wait by slug.
 func (s *Server) handleSlugWait(w http.ResponseWriter, r *http.Request) {
+	if callerOf(r.Context()).oidc() {
+		writeJSONError(
+			r.Context(),
+			w,
+			http.StatusForbidden,
+			"wait by slug needs BADIL_READ_TOKEN or BADIL_DEPLOY_TOKEN",
+		)
+		return
+	}
 	slug := chi.URLParam(r, "slug")
 	s.longPoll(w, r, func(ctx context.Context) (*app.WaitResult, error) { return s.app.EvaluateSlugWait(ctx, slug) })
 }

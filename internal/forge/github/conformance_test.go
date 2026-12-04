@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -50,6 +51,8 @@ type githubHarness struct {
 	forge    *forgegithub.Forge
 	settings forgegithub.Settings
 	mock     *httptest.Server
+	// issuer issues the GitHub Actions ID tokens the forge accepts.
+	issuer *testIssuer
 
 	mu         sync.Mutex
 	deliveries []delivery
@@ -58,8 +61,9 @@ type githubHarness struct {
 
 var _ forgetest.Harness = (*githubHarness)(nil)
 
-// newGitHubHarness starts the mock and the receiver and builds the forge on
-// the mock's API.
+// newGitHubHarness starts the mock, the receiver and a test issuer, and
+// builds the forge on the mock's API, accepting the issuer's tokens for
+// testAudience.
 func newGitHubHarness(t *testing.T) *githubHarness {
 	t.Helper()
 	h := &githubHarness{}
@@ -88,7 +92,10 @@ func newGitHubHarness(t *testing.T) *githubHarness {
 		InstallationID: mockInstallation,
 		WebURL:         mockWebURL,
 		APIURL:         h.mock.URL + "/api/v3/",
+		OIDCAudience:   testAudience,
 	}
+	h.issuer = newTestIssuer(t)
+	h.settings.OIDCIssuer = h.issuer.URL()
 	if h.forge, err = forgegithub.NewFromSettings(h.settings); err != nil {
 		t.Fatalf("NewFromSettings: %v", err)
 	}
@@ -297,6 +304,68 @@ func (h *githubHarness) BadilComments(ctx context.Context, number int) ([]string
 		bodies = append(bodies, c.Body)
 	}
 	return bodies, nil
+}
+
+// MintCredential mints a GitHub Actions ID token of acme/web, its
+// repository_id read from the mock's GET /repos/acme/web.
+func (h *githubHarness) MintCredential(ctx context.Context, c forgetest.Credential) (string, error) {
+	id, err := h.repoID(ctx)
+	if err != nil {
+		return "", err
+	}
+	if c.StaleRepoID {
+		id++
+	}
+	audience := testAudience
+	if c.WrongAudience {
+		audience = "https://github.com/" + mockOwner
+	}
+	return h.issuer.mint(tokenClaims{
+		Audience: audience, Repository: mockOwner + "/" + mockRepo, RepositoryID: strconv.FormatInt(id, 10),
+		Actor: c.Actor, Expired: c.Expired,
+	})
+}
+
+// StopIssuer closes the test issuer.
+func (h *githubHarness) StopIssuer(context.Context) error {
+	h.issuer.stop()
+	return nil
+}
+
+// repoID returns acme/web's id, read from the mock's API with an
+// installation token it issues.
+func (h *githubHarness) repoID(ctx context.Context) (int64, error) {
+	var tok struct {
+		Token string `json:"token"`
+	}
+	path := fmt.Sprintf("/api/v3/app/installations/%d/access_tokens", mockInstallation)
+	if err := h.api(ctx, http.MethodPost, path, "Bearer jwt", &tok); err != nil {
+		return 0, err
+	}
+	var repo struct {
+		ID int64 `json:"id"`
+	}
+	err := h.api(ctx, http.MethodGet, "/api/v3/repos/"+mockOwner+"/"+mockRepo, "token "+tok.Token, &repo)
+	return repo.ID, err
+}
+
+// api calls the mock's API path with auth and decodes its 2xx answer into
+// out.
+func (h *githubHarness) api(ctx context.Context, method, path, auth string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method, h.mock.URL+path, http.NoBody)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", auth)
+	resp, err := h.mock.Client().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("%s %s: status %d", method, path, resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
 }
 
 // BadSignature returns a push delivery whose X-Hub-Signature-256 is not the

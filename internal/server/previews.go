@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -26,7 +27,8 @@ func readFailed(ctx context.Context, w http.ResponseWriter, route string, err er
 }
 
 // handleListPreviews answers GET /v1/previews with every preview of the
-// gitops clone, sorted by slug.
+// gitops clone, sorted by slug; for an OIDC caller, only the previews that
+// pin a pull request of its repository.
 func (s *Server) handleListPreviews(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	views, err := s.app.Previews(ctx)
@@ -34,17 +36,26 @@ func (s *Server) handleListPreviews(w http.ResponseWriter, r *http.Request) {
 		readFailed(ctx, w, routePattern(r), err)
 		return
 	}
+	c := callerOf(ctx)
 	out := api.PreviewList{Previews: make([]api.PreviewJSON, 0, len(views))}
 	for _, v := range views {
+		if c.oidc() && !s.pinsRepo(v, c.repo) {
+			continue
+		}
 		out.Previews = append(out.Previews, s.previewJSON(v))
 	}
 	writeJSON(ctx, w, http.StatusOK, out)
 }
 
-// handleGetPreview answers GET /v1/previews/{slug} with the preview, or 404.
+// handleGetPreview answers GET /v1/previews/{slug} with the preview, or 404;
+// 404 also for an OIDC caller when the preview pins no pull request of its
+// repository.
 func (s *Server) handleGetPreview(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v, err := s.app.Preview(ctx, chi.URLParam(r, "slug"))
+	if c := callerOf(ctx); err == nil && c.oidc() && !s.pinsRepo(*v, c.repo) {
+		err = app.ErrNoPreview
+	}
 	switch {
 	case errors.Is(err, app.ErrNoPreview):
 		writeJSONError(ctx, w, http.StatusNotFound, err.Error())
@@ -53,6 +64,21 @@ func (s *Server) handleGetPreview(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(ctx, w, http.StatusOK, s.previewJSON(*v))
 	}
+}
+
+// pinsRepo reports whether a pinned entry of v pins a pull request of repo:
+// its pr-url parses, with the forge's ParsePRURL, to repo, compared ignoring
+// case. It is the pinned.pr.repo of the read API.
+func (s *Server) pinsRepo(v app.PreviewView, repo string) bool {
+	for _, e := range v.Entries() {
+		if !e.Pinned() || e.Service.Metadata == nil {
+			continue
+		}
+		if r, _, ok := s.forge.ParsePRURL(e.Service.Metadata.PRURL); ok && strings.EqualFold(r, repo) {
+			return true
+		}
+	}
+	return false
 }
 
 // routePattern returns the route pattern r matched, as chi records it.

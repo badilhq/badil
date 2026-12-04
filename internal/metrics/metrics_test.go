@@ -25,6 +25,10 @@ func TestMetrics_Counters(t *testing.T) {
 	m := metrics.New()
 	m.WebhookDelivery("pull_request", "200")
 	m.WebhookDelivery("unverified", "401")
+	m.CallerVerification("ok")
+	m.CallerVerification("ok")
+	m.CallerVerification("invalid")
+	m.CallerVerification("unavailable")
 	m.Reconcile("deployed", "")
 	m.Reconcile("skipped", "fork pr")
 	m.Reconcile("skipped", "fork pr")
@@ -41,6 +45,11 @@ func TestMetrics_Counters(t *testing.T) {
 # TYPE badil_webhook_deliveries_total counter
 badil_webhook_deliveries_total{event="pull_request",status="200"} 1
 badil_webhook_deliveries_total{event="unverified",status="401"} 1
+# HELP badil_caller_verifications_total Verifications of the CI job credentials presented to the API, by result.
+# TYPE badil_caller_verifications_total counter
+badil_caller_verifications_total{result="ok"} 2
+badil_caller_verifications_total{result="invalid"} 1
+badil_caller_verifications_total{result="unavailable"} 1
 # HELP badil_reconciles_total Pull request reconciles, by outcome.
 # TYPE badil_reconciles_total counter
 badil_reconciles_total{outcome="deployed"} 1
@@ -64,6 +73,7 @@ badil_previews_synced_total 2
 badil_catchup_reconciles_total 1
 `,
 		"badil_webhook_deliveries_total",
+		"badil_caller_verifications_total",
 		"badil_reconciles_total",
 		"badil_reconcile_skips_total",
 		"badil_teardowns_total",

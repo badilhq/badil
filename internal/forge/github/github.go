@@ -40,6 +40,9 @@ type Forge struct {
 	webURL string
 	// prURL matches a pull request URL of webURL: owner, repo and number.
 	prURL *regexp.Regexp
+	// callers verifies the GitHub Actions ID tokens, nil when
+	// GITHUB_OIDC_AUDIENCE is unset.
+	callers *callerVerifier
 }
 
 var _ forge.Forge = (*Forge)(nil)

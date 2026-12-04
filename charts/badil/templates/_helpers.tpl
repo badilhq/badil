@@ -64,6 +64,14 @@ Server environment.
 - name: GITHUB_API_URL
   value: {{ . | quote }}
 {{- end }}
+{{- with .Values.config.githubOIDCAudience }}
+- name: GITHUB_OIDC_AUDIENCE
+  value: {{ . | quote }}
+{{- end }}
+{{- if .Values.config.githubOIDCDeploy }}
+- name: GITHUB_OIDC_DEPLOY
+  value: "true"
+{{- end }}
 - name: LISTEN_ADDR
   value: ":{{ .Values.service.port }}"
 - name: GITOPS_CLONE_DIR

@@ -28,21 +28,22 @@ const (
 type Metrics struct {
 	registry *prometheus.Registry
 
-	webhookDeliveries *prometheus.CounterVec
-	reconciles        *prometheus.CounterVec
-	reconcileSkips    *prometheus.CounterVec
-	prCommands        *prometheus.CounterVec
-	teardowns         *prometheus.CounterVec
-	gitopsDuration    *prometheus.HistogramVec
-	pushConflicts     *prometheus.CounterVec
-	sweepRuns         *prometheus.CounterVec
-	sweepLastSuccess  prometheus.Gauge
-	sweepDeleted      *prometheus.CounterVec
-	previewsSynced    prometheus.Counter
-	previews          prometheus.Gauge
-	spinUp            *prometheus.HistogramVec
-	statusEvents      *prometheus.CounterVec
-	catchUpReconciles prometheus.Counter
+	webhookDeliveries   *prometheus.CounterVec
+	callerVerifications *prometheus.CounterVec
+	reconciles          *prometheus.CounterVec
+	reconcileSkips      *prometheus.CounterVec
+	prCommands          *prometheus.CounterVec
+	teardowns           *prometheus.CounterVec
+	gitopsDuration      *prometheus.HistogramVec
+	pushConflicts       *prometheus.CounterVec
+	sweepRuns           *prometheus.CounterVec
+	sweepLastSuccess    prometheus.Gauge
+	sweepDeleted        *prometheus.CounterVec
+	previewsSynced      prometheus.Counter
+	previews            prometheus.Gauge
+	spinUp              *prometheus.HistogramVec
+	statusEvents        *prometheus.CounterVec
+	catchUpReconciles   prometheus.Counter
 
 	// previewsMu guards previewsN, the value of previews, which never goes
 	// below 0.
@@ -60,6 +61,11 @@ func New() *Metrics { //nolint:funlen // one literal per collector
 			Name:      "webhook_deliveries_total",
 			Help:      "Forge webhook deliveries, by event and HTTP status.",
 		}, []string{"event", "status"}),
+		callerVerifications: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace,
+			Name:      "caller_verifications_total",
+			Help:      "Verifications of the CI job credentials presented to the API, by result.",
+		}, []string{labelResult}),
 		reconciles: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace,
 			Name:      "reconciles_total",
@@ -138,6 +144,7 @@ func New() *Metrics { //nolint:funlen // one literal per collector
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.webhookDeliveries,
+		m.callerVerifications,
 		m.reconciles,
 		m.reconcileSkips,
 		m.prCommands,
@@ -264,6 +271,15 @@ func (m *Metrics) WebhookDelivery(event, status string) {
 		return
 	}
 	m.webhookDeliveries.WithLabelValues(event, status).Inc()
+}
+
+// CallerVerification counts one verification of a CI job credential, with
+// result ok, invalid or unavailable.
+func (m *Metrics) CallerVerification(result string) {
+	if m == nil {
+		return
+	}
+	m.callerVerifications.WithLabelValues(result).Inc()
 }
 
 // GitopsOp observes the duration d of the gitops operation op, which ended
