@@ -240,6 +240,7 @@ Waits for a preview to be ready, by long poll, as [`GET /v1/wait`](#get-v1wait).
 ```bash
 badil wait --server https://badil.example.com --token "$BADIL_READ_TOKEN" --repo acme/front --pr 42 --sha "$SHA"
 badil wait --slug feature-pricing   # with BADIL_SERVER and BADIL_TOKEN set
+badil wait --repo "$GITHUB_REPOSITORY" --pr 42   # in GitHub Actions with id-token: write, BADIL_SERVER set and no token
 ```
 
 `--repo` is the PR's repository path, e.g. `acme/front`.
@@ -253,9 +254,13 @@ Reaching `/v1` through the chart's Ingress needs `ingress.api: true`.
 | 0 | `ready` or `skipped` |
 | 1 | `failed` or `refused` |
 | 2 | the timeout passed in `pending` or `progressing` |
-| 3 | not found (404), unauthorized (401 or 403), an invalid query (400), bad flags, or the timeout passed while the last request failed |
+| 3 | not found (404), unauthorized (401 or 403), an invalid query (400), bad flags, no token, a failed ID token request, or the timeout passed while the last request failed |
 
-`badil list` prints the previews of `GET /v1/previews` as a table (`SLUG`, `SERVICES`, `PINNED`, `READY` as ready pinned entries over pinned entries, `UPDATED`), or with `--json` the response body. Both take `--server` (env `BADIL_SERVER`) and `--token` (env `BADIL_TOKEN`).
+`badil list` prints the previews of `GET /v1/previews` as a table (`SLUG`, `SERVICES`, `PINNED`, `READY` as ready pinned entries over pinned entries, `UPDATED`), or with `--json` the response body. Both take `--server` (env `BADIL_SERVER`), `--token` (env `BADIL_TOKEN`) and `--audience` (env `BADIL_AUDIENCE`), and pick their token in this order:
+
+1. `--token`, else `BADIL_TOKEN`.
+2. Else, in a GitHub Actions job with `permissions: id-token: write` (`ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN` set), a GitHub Actions ID token for the audience, requested anew before each request, so a long `badil wait` outlives any one token. The audience is `--audience`, else `BADIL_AUDIENCE`, else the server URL without its trailing `/`; it must equal badil's `GITHUB_OIDC_AUDIENCE` ([OIDC callers](#oidc-callers)). A failed token request exits 3 with `id token request: <cause>`, at once, in `badil wait` too.
+3. Else they exit 3 with `no token: set --token or BADIL_TOKEN, or run in GitHub Actions with permissions id-token: write`.
 
 ## `POST /webhooks/<forge>`
 
