@@ -66,7 +66,7 @@ The manual trigger: it pins one service of a preview at a commit.
   - For an OIDC caller of `R` only:
     - `403 {"error": "deploy over oidc is off"}`: `GITHUB_OIDC_DEPLOY` is off, checked before the body;
     - `403 {"error": "repository <R> may not deploy <service>"}`: the service's repository is not `R`, checked after the 404 of a service not in `badil.yaml` and before the PR is read;
-    - `403 {"error": "pull request <R>#<n> is from a fork"}`: PR `pr_number` comes from a fork, checked after the PR is read.
+    - `403 {"error": "pull request <repo path>#<n> is from a fork"}`: PR `pr_number` comes from a fork, checked after the PR is read; `<repo path>` is the service's repository as `badil.yaml` spells it.
   - `404 {"error": "pull request <repo path>#<n> not found"}`: the service's repository has no PR `pr_number`.
   - `502 {"error": "read pull request: <error>"}`: the PR cannot be read; logged `deploy failed` with `op` `read pull request`.
   - `409 {"error": "preview limit (<max>) reached"}` when `preview.maxPreviews` is reached and `previews/<slug>/` does not exist. `409 {"error": "namespace <slug> exists and is not a preview"}` when `previews/<slug>/` does not exist and the namespace `<slug>` exists without the preview label; `502 {"error": "namespace check failed: <error>"}` when that namespace cannot be read. A write the gitops remote refused for badil's credentials answers 502.

@@ -390,6 +390,10 @@ func TestCallers_DeployAndSyncRules(t *testing.T) {
 			want: http.StatusForbidden, wantErr: "pull request acme/backend-1#42 is from a fork",
 		},
 		{
+			name: "fork PR, other case", repo: "Acme/Backend-1", body: validBody(), deploy: true, fork: true,
+			want: http.StatusForbidden, wantErr: "pull request acme/backend-1#42 is from a fork",
+		},
+		{
 			name: "unknown service", repo: "acme/backend-1", body: body("nope"), deploy: true,
 			want: http.StatusNotFound, wantErr: `service "nope" not in catalog`,
 		},

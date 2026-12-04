@@ -136,9 +136,9 @@ func writeDeployError(
 			fmt.Sprintf("repository %s may not deploy %s", req.CallerRepo, service))
 		return
 	}
-	if errors.Is(err, app.ErrForkPullRequest) {
-		writeJSONError(ctx, w, http.StatusForbidden,
-			fmt.Sprintf("pull request %s#%d is from a fork", req.CallerRepo, req.PRNumber))
+	var forkErr *app.ForkPullRequestError
+	if errors.As(err, &forkErr) {
+		writeJSONError(ctx, w, http.StatusForbidden, forkErr.Error())
 		return
 	}
 	var prErr *app.PullRequestReadError

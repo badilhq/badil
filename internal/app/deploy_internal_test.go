@@ -114,7 +114,7 @@ func TestDeploy_CallerRepo(t *testing.T) {
 		{
 			name:        "fork PR",
 			service:     "front",
-			callerRepo:  "acme/front",
+			callerRepo:  "Acme/Front",
 			fork:        true,
 			want:        ErrForkPullRequest,
 			wantPRReads: 1,
@@ -134,6 +134,11 @@ func TestDeploy_CallerRepo(t *testing.T) {
 			})
 			if !errors.Is(err, tc.want) {
 				t.Errorf("Deploy error = %v, want %v", err, tc.want)
+			}
+			var forkErr *ForkPullRequestError
+			if errors.Is(tc.want, ErrForkPullRequest) &&
+				(!errors.As(err, &forkErr) || forkErr.Repo != "acme/front" || forkErr.Number != 7) {
+				t.Errorf("Deploy error = %#v, want a *ForkPullRequestError for acme/front#7", err)
 			}
 			if f.prReads != tc.wantPRReads {
 				t.Errorf("pull request reads = %d, want %d", f.prReads, tc.wantPRReads)
