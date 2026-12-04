@@ -307,6 +307,10 @@ func TestLoadSettings_OIDCIssuer(t *testing.T) {
 		{"https://ghe.example.com", "https://ghe.example.com/_services/token"},
 		{"https://GHE.example.com:8443/", "https://ghe.example.com:8443/_services/token"},
 		{"http://ghe.local:80", "http://ghe.local/_services/token"},
+		{"https://Octocorp.GHE.com/", "https://token.actions.octocorp.ghe.com"},
+		{"https://octocorp.ghe.com:8443", "https://octocorp.ghe.com:8443/_services/token"},
+		{"https://a.b.ghe.com", "https://a.b.ghe.com/_services/token"},
+		{"http://octocorp.ghe.com", "http://octocorp.ghe.com/_services/token"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.webURL, func(t *testing.T) {

@@ -115,11 +115,18 @@ func loadOIDC() (string, bool, error) {
 
 // OIDCIssuer returns the issuer of the GitHub Actions ID tokens of the
 // GitHub host webURL, a canonical base ParseWebURL returns:
-// https://token.actions.githubusercontent.com for https://github.com, else
+// https://token.actions.githubusercontent.com for https://github.com,
+// https://token.actions.<sub>.ghe.com for https://<sub>.ghe.com (GHE.com,
+// best effort: taken from GitHub's docs, not tested on a real tenant), else
 // <webURL>/_services/token, GitHub Enterprise Server's.
 func OIDCIssuer(webURL string) string {
 	if webURL == DefaultWebURL {
 		return githubComOIDCIssuer
+	}
+	if host, ok := strings.CutPrefix(webURL, "https://"); ok {
+		if sub, isGHE := strings.CutSuffix(host, ".ghe.com"); isGHE && sub != "" && !strings.ContainsAny(sub, ".:/") {
+			return "https://token.actions." + host
+		}
 	}
 	return webURL + "/_services/token"
 }
