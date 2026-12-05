@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.36.0](https://github.com/badilhq/badil/compare/v0.35.0...v0.36.0) (2026-12-05)
+
+
+### Features
+
+* **api:** accept github actions oidc id tokens on the deploy api ([#190](https://github.com/badilhq/badil/issues/190)) ([68f909c](https://github.com/badilhq/badil/commit/68f909cc8d12a01269007b68f8ccbc36dc6938a4))
+* **cli:** authenticate with the github actions oidc id token when no token is set ([#191](https://github.com/badilhq/badil/issues/191)) ([cef1e92](https://github.com/badilhq/badil/commit/cef1e92e4164fd0949b331721c3b41d2ad04aeaa))
+
 ## [0.35.0](https://github.com/badilhq/badil/compare/v0.34.1...v0.35.0) (2026-12-02)
 
 
