@@ -337,7 +337,7 @@ badil wait --repo acme/backend-1 --pr 42 --sha "$HEAD_SHA"   # or: badil wait --
 
 Both jobs pin a release, check its checksum, then run `badil wait`, which fails the job unless the preview is ready or the PR needs none. Each passes the PR's repository path as `--repo`: `GITHUB_REPOSITORY` and `CI_EXTERNAL_PULL_REQUEST_TARGET_REPOSITORY` hold it as `owner/repo`. A `BADIL_SERVER` reached through the chart's Ingress needs `ingress.api: true` ([Install badil](#6-install-badil)).
 
-GitHub Actions, with the repository variable `BADIL_SERVER` and the secret `BADIL_READ_TOKEN`. The step writes the preview URLs to its `urls` output:
+GitHub Actions, with the repository variable `BADIL_SERVER` and no secret: `permissions: id-token: write` lets `badil wait` request the job's GitHub Actions ID token for the audience `BADIL_SERVER` without its trailing `/` (or `BADIL_AUDIENCE` when set), so badil needs `GITHUB_OIDC_AUDIENCE` equal to that value ([CI identity with GitHub Actions OIDC](#ci-identity-with-github-actions-oidc-optional)). A job that can't use OIDC sets `BADIL_TOKEN: ${{ secrets.BADIL_READ_TOKEN }}` on the step instead. The step writes the preview URLs to its `urls` output:
 
 ```yaml
 on:
@@ -348,6 +348,8 @@ on:
 jobs:
   preview:
     runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
     outputs:
       urls: ${{ steps.wait.outputs.urls }}
     steps:
@@ -367,7 +369,6 @@ jobs:
         name: Wait for the preview
         env:
           BADIL_SERVER: ${{ vars.BADIL_SERVER }}
-          BADIL_TOKEN: ${{ secrets.BADIL_READ_TOKEN }}
         run: |
           badil wait --json --repo "$GITHUB_REPOSITORY" --pr "${{ github.event.number }}" \
             --sha "${{ github.event.pull_request.head.sha }}" > "$RUNNER_TEMP/wait.json"

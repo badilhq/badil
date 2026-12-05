@@ -70,6 +70,17 @@ func runBadil(t *testing.T, args ...string) (string, int) {
 	return out.String(), 0
 }
 
+// clearClientEnv empties the environment the CLI reads its server and token
+// source from, for the length of t.
+func clearClientEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{
+		"BADIL_SERVER", "BADIL_TOKEN", "BADIL_AUDIENCE", envIDTokenRequestURL, envIDTokenRequestToken,
+	} {
+		t.Setenv(name, "")
+	}
+}
+
 // fastRetries shortens badil wait's retry interval for t.
 func fastRetries(t *testing.T) {
 	t.Helper()
@@ -84,6 +95,7 @@ func waitBody(state, reason string) string {
 }
 
 func TestWait_ExitCodes(t *testing.T) {
+	clearClientEnv(t)
 	fastRetries(t)
 	ok := func(state, reason string) reply { return reply{http.StatusOK, waitBody(state, reason)} }
 	cases := []struct {
@@ -136,7 +148,7 @@ func TestWait_ExitCodes(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, url := startBadil(t, tc.replies...)
-			args := append([]string{"wait", "--server", url, "--slug", "feature-x"}, tc.args...)
+			args := append([]string{"wait", "--server", url, "--token", "tok", "--slug", "feature-x"}, tc.args...)
 			if _, code := runBadil(t, args...); code != tc.want {
 				t.Errorf("exit code = %d, want %d", code, tc.want)
 			}
@@ -145,16 +157,30 @@ func TestWait_ExitCodes(t *testing.T) {
 }
 
 func TestWait_ConnectionErrorsUntilTheTimeout(t *testing.T) {
+	clearClientEnv(t)
 	fastRetries(t)
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
 	srv.Close()
-	if _, code := runBadil(t, "wait", "--server", url, "--slug", "x", "--timeout", "100ms"); code != 3 {
+	if _, code := runBadil(
+		t,
+		"wait",
+		"--server",
+		url,
+		"--token",
+		"tok",
+		"--slug",
+		"x",
+		"--timeout",
+		"100ms",
+	); code != 3 {
 		t.Errorf("exit code = %d, want 3", code)
 	}
 }
 
 func TestWait_BadFlags(t *testing.T) {
+	clearClientEnv(t)
+	t.Setenv("BADIL_TOKEN", "tok")
 	_, url := startBadil(t, reply{http.StatusOK, waitBody("ready", "")})
 	cases := map[string][]string{
 		"no target":           {"wait", "--server", url},
@@ -168,7 +194,6 @@ func TestWait_BadFlags(t *testing.T) {
 		"no server":           {"wait", "--slug", "x"},
 		"positional argument": {"wait", "--server", url, "--slug", "x", "extra"},
 	}
-	t.Setenv("BADIL_SERVER", "")
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
 			if _, code := runBadil(t, args...); code != 3 {
@@ -179,6 +204,7 @@ func TestWait_BadFlags(t *testing.T) {
 }
 
 func TestWait_RequestAndOutput(t *testing.T) {
+	clearClientEnv(t)
 	f, url := startBadil(t,
 		reply{http.StatusOK, waitBody("pending", "")},
 		reply{http.StatusOK, waitBody("progressing", "")},
@@ -204,12 +230,13 @@ func TestWait_RequestAndOutput(t *testing.T) {
 }
 
 func TestWait_FailedOutputAndJSON(t *testing.T) {
+	clearClientEnv(t)
 	_, url := startBadil(
 		t,
 		reply{http.StatusOK, waitBody("progressing", "")},
 		reply{http.StatusOK, waitBody("failed", "front is degraded at abc")},
 	)
-	out, code := runBadil(t, "wait", "--server", url, "--slug", "feature-x")
+	out, code := runBadil(t, "wait", "--server", url, "--token", "tok", "--slug", "feature-x")
 	if code != 1 || !strings.HasPrefix(out, "progressing\nfailed: front is degraded at abc\n") {
 		t.Errorf("exit %d output %q, want 1 and the states", code, out)
 	}
@@ -219,15 +246,16 @@ func TestWait_FailedOutputAndJSON(t *testing.T) {
 		reply{http.StatusOK, waitBody("progressing", "")},
 		reply{http.StatusOK, waitBody("ready", "")},
 	)
-	out, code = runBadil(t, "wait", "--server", url, "--slug", "feature-x", "--json")
+	out, code = runBadil(t, "wait", "--server", url, "--token", "tok", "--slug", "feature-x", "--json")
 	if code != 0 || out != waitBody("ready", "") {
 		t.Errorf("exit %d output %q, want 0 and the final body", code, out)
 	}
 }
 
 func TestWait_SlugPath(t *testing.T) {
+	clearClientEnv(t)
 	f, url := startBadil(t, reply{http.StatusOK, waitBody("ready", "")})
-	if _, code := runBadil(t, "wait", "--server", url, "--slug", "feature-x"); code != 0 {
+	if _, code := runBadil(t, "wait", "--server", url, "--token", "tok", "--slug", "feature-x"); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	if got := f.requests(); len(got) != 1 || got[0] != "/v1/previews/feature-x/wait" {
@@ -243,6 +271,7 @@ const listBody = `{"previews":[` +
 	`{"name":"postgres","kind":"dependency","status":"ready"}]}]}`
 
 func TestList(t *testing.T) {
+	clearClientEnv(t)
 	f, url := startBadil(t, reply{http.StatusOK, listBody})
 	out, code := runBadil(t, "list", "--server", url, "--token", "tok")
 	if code != 0 {
@@ -258,13 +287,13 @@ func TestList(t *testing.T) {
 		t.Errorf("requests = %v with %v", got, f.auths)
 	}
 
-	out, code = runBadil(t, "list", "--server", url, "--json")
+	out, code = runBadil(t, "list", "--server", url, "--token", "tok", "--json")
 	if code != 0 || out != listBody {
 		t.Errorf("exit %d output %q, want 0 and the body", code, out)
 	}
 
 	_, url = startBadil(t, reply{http.StatusUnauthorized, "unauthorized"})
-	if _, code = runBadil(t, "list", "--server", url); code == 0 {
+	if _, code = runBadil(t, "list", "--server", url, "--token", "tok"); code == 0 {
 		t.Error("exit code = 0 on a 401, want an error")
 	}
 }
