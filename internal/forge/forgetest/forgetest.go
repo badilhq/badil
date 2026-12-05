@@ -39,6 +39,8 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{"Webhooks", testWebhooks},
 		{"BadSignature", testBadSignature},
 		{"Provider", testProvider},
+		{"CallerIdentity", testCallerIdentity},
+		{"CallerIdentityUnavailable", testCallerIdentityUnavailable},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			c.run(t, newHarness(t))

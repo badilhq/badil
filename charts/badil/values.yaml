@@ -13,7 +13,8 @@ imagePullSecrets: []
 
 # Server configuration; githubAppId, githubInstallationId and gitopsRepoURL
 # are required, gitopsRepoUsername, gitopsCommitName, gitopsCommitEmail,
-# githubURL and githubAPIURL are optional.
+# githubURL, githubAPIURL, githubOIDCAudience and githubOIDCDeploy are
+# optional.
 config:
   # Forge hosting the service repos (FORGE), also the webhook route
   # /webhooks/<forge>. Accepted values: github.
@@ -43,6 +44,13 @@ config:
   # does not end with it and whose host neither starts with "api." nor
   # contains ".api.". Empty uses https://api.github.com/.
   githubAPIURL: ""
+  # Audience of the GitHub Actions ID tokens the /v1 API accepts
+  # (GITHUB_OIDC_AUDIENCE), e.g. badil's public URL. A job's token then
+  # lists and waits on its own repository's previews. Empty turns it off.
+  githubOIDCAudience: ""
+  # Lets a verified GitHub Actions job deploy its own repository's services
+  # through POST /v1/deploy (GITHUB_OIDC_DEPLOY). Needs githubOIDCAudience.
+  githubOIDCDeploy: false
 
 # Required: existing Secret with keys github-private-key, github-webhook-secret and gitops-repo-token.
 # Key gitops-repo-token authenticates badil's git calls to the gitops repo (GITOPS_REPO_TOKEN): a token with Contents

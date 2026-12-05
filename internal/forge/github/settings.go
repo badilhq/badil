@@ -13,6 +13,10 @@ import (
 // DefaultWebURL is GITHUB_URL when it is unset.
 const DefaultWebURL = "https://github.com"
 
+// githubComOIDCIssuer is the issuer of the GitHub Actions ID tokens of
+// github.com.
+const githubComOIDCIssuer = "https://token.actions.githubusercontent.com"
+
 // DefaultAPIURL is the API base of GITHUB_API_URL when it is unset, the one
 // go-github and ghinstallation default to.
 const DefaultAPIURL = "https://api.github.com/"
@@ -35,12 +39,24 @@ type Settings struct {
 	WebURL string
 	// APIURL is the API base of the GitHub host (GITHUB_API_URL).
 	APIURL string
+	// OIDCAudience is the audience the GitHub Actions ID tokens badil
+	// accepts must carry (GITHUB_OIDC_AUDIENCE), matched exactly. Empty turns
+	// the caller identity off.
+	OIDCAudience string
+	// OIDCDeploy lets a verified GitHub Actions job deploy
+	// (GITHUB_OIDC_DEPLOY).
+	OIDCDeploy bool
+	// OIDCIssuer is the issuer of the GitHub Actions ID tokens, derived from
+	// WebURL by OIDCIssuer. NewFromSettings takes it as given.
+	OIDCIssuer string
 }
 
 // LoadSettings reads and validates the GITHUB_* variables, in this order:
 // GITHUB_APP_ID, the private key (loadPrivateKey), GITHUB_WEBHOOK_SECRET and
 // GITHUB_INSTALLATION_ID, all required, then GITHUB_URL and GITHUB_API_URL
-// (loadURLs). The first failure is returned.
+// (loadURLs), then GITHUB_OIDC_AUDIENCE and GITHUB_OIDC_DEPLOY (loadOIDC).
+// The first failure is returned. The OIDC issuer is derived from GITHUB_URL
+// (OIDCIssuer).
 func LoadSettings() (Settings, error) {
 	appID, err := requireEnvInt64("GITHUB_APP_ID")
 	if err != nil {
@@ -62,6 +78,10 @@ func LoadSettings() (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	audience, deploy, err := loadOIDC()
+	if err != nil {
+		return Settings{}, err
+	}
 	return Settings{
 		AppID:          appID,
 		PrivateKey:     privateKey,
@@ -69,7 +89,46 @@ func LoadSettings() (Settings, error) {
 		InstallationID: installationID,
 		WebURL:         webURL,
 		APIURL:         apiURL,
+		OIDCAudience:   audience,
+		OIDCDeploy:     deploy,
+		OIDCIssuer:     OIDCIssuer(webURL),
 	}, nil
+}
+
+// loadOIDC reads GITHUB_OIDC_AUDIENCE, any string, empty when unset, and
+// GITHUB_OIDC_DEPLOY, a strconv.ParseBool boolean, false when unset or
+// empty. GITHUB_OIDC_DEPLOY true needs GITHUB_OIDC_AUDIENCE.
+func loadOIDC() (string, bool, error) {
+	audience := os.Getenv("GITHUB_OIDC_AUDIENCE")
+	deploy := false
+	if raw := os.Getenv("GITHUB_OIDC_DEPLOY"); raw != "" {
+		var err error
+		if deploy, err = strconv.ParseBool(raw); err != nil {
+			return "", false, fmt.Errorf("GITHUB_OIDC_DEPLOY must be a boolean: %w", err)
+		}
+	}
+	if deploy && audience == "" {
+		return "", false, errors.New("GITHUB_OIDC_DEPLOY requires GITHUB_OIDC_AUDIENCE")
+	}
+	return audience, deploy, nil
+}
+
+// OIDCIssuer returns the issuer of the GitHub Actions ID tokens of the
+// GitHub host webURL, a canonical base ParseWebURL returns:
+// https://token.actions.githubusercontent.com for https://github.com,
+// https://token.actions.<sub>.ghe.com for https://<sub>.ghe.com (GHE.com,
+// best effort: taken from GitHub's docs, not tested on a real tenant), else
+// <webURL>/_services/token, GitHub Enterprise Server's.
+func OIDCIssuer(webURL string) string {
+	if webURL == DefaultWebURL {
+		return githubComOIDCIssuer
+	}
+	if host, ok := strings.CutPrefix(webURL, "https://"); ok {
+		if sub, isGHE := strings.CutSuffix(host, ".ghe.com"); isGHE && sub != "" && !strings.ContainsAny(sub, ".:/") {
+			return "https://token.actions." + host
+		}
+	}
+	return webURL + "/_services/token"
 }
 
 // loadPrivateKey reads the GitHub App PEM from GITHUB_PRIVATE_KEY_PATH or,

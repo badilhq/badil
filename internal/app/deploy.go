@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/badilhq/badil/internal/lifecycle"
@@ -34,6 +35,29 @@ func (e *CatalogReadError) Unwrap() error {
 // not a repository URL of the forge.
 var ErrServiceRepoNotOnForge = errors.New("service repo is not a repository of the forge")
 
+// ErrServiceRepoNotCaller is a deploy, restricted to the caller's
+// repository, of a service of another repository.
+var ErrServiceRepoNotCaller = errors.New("service repo is not the caller's repository")
+
+// ErrForkPullRequest is a deploy, restricted to the caller's repository, of
+// a pull request from a fork.
+var ErrForkPullRequest = errors.New("pull request is from a fork")
+
+// ForkPullRequestError is ErrForkPullRequest for the pull request
+// Repo#Number, Repo being the service's repository path.
+type ForkPullRequestError struct {
+	Repo   string
+	Number int
+}
+
+func (e *ForkPullRequestError) Error() string {
+	return fmt.Sprintf("pull request %s#%d is from a fork", e.Repo, e.Number)
+}
+
+func (e *ForkPullRequestError) Unwrap() error {
+	return ErrForkPullRequest
+}
+
 // PullRequestReadError is a deploy whose pull request Repo#Number could not
 // be read, Repo being the repository path: Err is the forge's error,
 // forge.ErrNotFound when the pull request does not exist.
@@ -52,12 +76,15 @@ func (e *PullRequestReadError) Unwrap() error {
 }
 
 // DeployRequest is a manual deploy of a service's commit into the preview of
-// the head branch of its repository's pull request PRNumber.
+// the head branch of its repository's pull request PRNumber. CallerRepo,
+// when set, restricts it to the services of that repository and to pull
+// requests that are not from a fork; empty means no restriction.
 type DeployRequest struct {
 	Service        string
 	CommitSha      string
 	PRNumber       int
 	WorkflowRunURL string
+	CallerRepo     string
 }
 
 // DeployOutcome is what a deploy did: the slug of the preview it targets,
@@ -84,7 +111,11 @@ type DeployOutcome struct {
 // *CatalogReadError, a service it does not declare ErrServiceNotInCatalog, a
 // service whose repo is not a repository of the forge
 // ErrServiceRepoNotOnForge and a pull request that cannot be read a
-// *PullRequestReadError; each returns a zero DeployOutcome. It does not log.
+// *PullRequestReadError. When r.CallerRepo is set, a service of another
+// repository (compared ignoring case) is ErrServiceRepoNotCaller, checked
+// before the pull request is read, and a pull request from a fork a
+// *ForkPullRequestError (ErrForkPullRequest). Each of these returns a zero
+// DeployOutcome. It does not log.
 func (a *App) Deploy(ctx context.Context, r DeployRequest) (DeployOutcome, error) {
 	services, err := a.store.FetchServiceCatalog(ctx)
 	if err != nil {
@@ -98,9 +129,15 @@ func (a *App) Deploy(ctx context.Context, r DeployRequest) (DeployOutcome, error
 	if !ok {
 		return DeployOutcome{}, ErrServiceRepoNotOnForge
 	}
+	if r.CallerRepo != "" && !strings.EqualFold(repo, r.CallerRepo) {
+		return DeployOutcome{}, ErrServiceRepoNotCaller
+	}
 	pr, err := a.forge.GetPullRequest(ctx, repo, r.PRNumber)
 	if err != nil {
 		return DeployOutcome{}, &PullRequestReadError{Repo: repo, Number: r.PRNumber, Err: err}
+	}
+	if r.CallerRepo != "" && pr.Fork() {
+		return DeployOutcome{}, &ForkPullRequestError{Repo: repo, Number: r.PRNumber}
 	}
 
 	slug := preview.Slugify(pr.HeadRef)

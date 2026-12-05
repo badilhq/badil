@@ -15,7 +15,7 @@ func setSettingsEnv(t *testing.T, vars map[string]string) {
 	t.Helper()
 	for _, k := range []string{
 		"GITHUB_APP_ID", "GITHUB_PRIVATE_KEY_PATH", "GITHUB_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET",
-		"GITHUB_INSTALLATION_ID", "GITHUB_URL", "GITHUB_API_URL",
+		"GITHUB_INSTALLATION_ID", "GITHUB_URL", "GITHUB_API_URL", "GITHUB_OIDC_AUDIENCE", "GITHUB_OIDC_DEPLOY",
 	} {
 		t.Setenv(k, "")
 		if err := os.Unsetenv(k); err != nil {
@@ -54,7 +54,8 @@ func TestLoadSettings_Valid(t *testing.T) {
 	}
 	if s.AppID != want.AppID || string(s.PrivateKey) != string(want.PrivateKey) ||
 		s.WebhookSecret != want.WebhookSecret || s.InstallationID != want.InstallationID ||
-		s.WebURL != want.WebURL || s.APIURL != want.APIURL {
+		s.WebURL != want.WebURL || s.APIURL != want.APIURL || s.OIDCAudience != "" || s.OIDCDeploy ||
+		s.OIDCIssuer != "https://token.actions.githubusercontent.com" {
 		t.Errorf("settings = %+v, want %+v", s, want)
 	}
 }
@@ -229,6 +230,99 @@ func TestLoadSettings_InvalidURLs(t *testing.T) {
 			_, err := github.LoadSettings()
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// oidcSettingsEnv returns every required GITHUB_* variable, with
+// GITHUB_OIDC_AUDIENCE and GITHUB_OIDC_DEPLOY set to audience and deploy
+// when not empty.
+func oidcSettingsEnv(audience, deploy string) map[string]string {
+	env := validSettingsEnv()
+	if audience != "" {
+		env["GITHUB_OIDC_AUDIENCE"] = audience
+	}
+	if deploy != "" {
+		env["GITHUB_OIDC_DEPLOY"] = deploy
+	}
+	return env
+}
+
+// TestLoadSettings_OIDC checks GITHUB_OIDC_AUDIENCE and GITHUB_OIDC_DEPLOY:
+// their defaults and their parsing.
+func TestLoadSettings_OIDC(t *testing.T) {
+	cases := []struct {
+		name, audience, deploy string
+		wantAudience           string
+		wantDeploy             bool
+	}{
+		{name: "unset"},
+		{name: "audience only", audience: "https://badil.example.com", wantAudience: "https://badil.example.com"},
+		{name: "deploy true", audience: "badil", deploy: "true", wantAudience: "badil", wantDeploy: true},
+		{name: "deploy 1", audience: "badil", deploy: "1", wantAudience: "badil", wantDeploy: true},
+		{name: "deploy false", audience: "badil", deploy: "false", wantAudience: "badil"},
+		{name: "deploy false without audience", deploy: "false"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setSettingsEnv(t, oidcSettingsEnv(tc.audience, tc.deploy))
+			s, err := github.LoadSettings()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if s.OIDCAudience != tc.wantAudience || s.OIDCDeploy != tc.wantDeploy {
+				t.Errorf("OIDCAudience, OIDCDeploy = %q, %v; want %q, %v",
+					s.OIDCAudience, s.OIDCDeploy, tc.wantAudience, tc.wantDeploy)
+			}
+		})
+	}
+}
+
+// TestLoadSettings_OIDCErrors checks the start errors of GITHUB_OIDC_DEPLOY.
+func TestLoadSettings_OIDCErrors(t *testing.T) {
+	cases := []struct{ name, audience, deploy, want string }{
+		{
+			"deploy not a boolean", "badil", "yes",
+			`GITHUB_OIDC_DEPLOY must be a boolean: strconv.ParseBool: parsing "yes": invalid syntax`,
+		},
+		{"deploy without audience", "", "true", "GITHUB_OIDC_DEPLOY requires GITHUB_OIDC_AUDIENCE"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setSettingsEnv(t, oidcSettingsEnv(tc.audience, tc.deploy))
+			if _, err := github.LoadSettings(); err == nil || err.Error() != tc.want {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestLoadSettings_OIDCIssuer checks the issuer derived from GITHUB_URL.
+func TestLoadSettings_OIDCIssuer(t *testing.T) {
+	cases := []struct{ webURL, want string }{
+		{"", "https://token.actions.githubusercontent.com"},
+		{"https://GitHub.com/", "https://token.actions.githubusercontent.com"},
+		{"https://github.com:443", "https://token.actions.githubusercontent.com"},
+		{"https://ghe.example.com", "https://ghe.example.com/_services/token"},
+		{"https://GHE.example.com:8443/", "https://ghe.example.com:8443/_services/token"},
+		{"http://ghe.local:80", "http://ghe.local/_services/token"},
+		{"https://Octocorp.GHE.com/", "https://token.actions.octocorp.ghe.com"},
+		{"https://octocorp.ghe.com:8443", "https://octocorp.ghe.com:8443/_services/token"},
+		{"https://a.b.ghe.com", "https://a.b.ghe.com/_services/token"},
+		{"http://octocorp.ghe.com", "http://octocorp.ghe.com/_services/token"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.webURL, func(t *testing.T) {
+			env := validSettingsEnv()
+			env["GITHUB_URL"] = tc.webURL
+			setSettingsEnv(t, env)
+			s, err := github.LoadSettings()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if s.OIDCIssuer != tc.want {
+				t.Errorf("OIDCIssuer = %q, want %q", s.OIDCIssuer, tc.want)
 			}
 		})
 	}

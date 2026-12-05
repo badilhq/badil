@@ -13,10 +13,14 @@ import (
 	"github.com/badilhq/badil/internal/forge"
 )
 
-// Recorder records the webhook deliveries the server answers.
-// *metrics.Metrics implements it.
+// Recorder records the webhook deliveries the server answers and the
+// verifications of the CI job credentials it gets. *metrics.Metrics
+// implements it.
 type Recorder interface {
 	WebhookDelivery(event, status string)
+	// CallerVerification records one verification of a CI job credential:
+	// result is ok, invalid or unavailable.
+	CallerVerification(result string)
 }
 
 // nopRecorder is the Recorder of a Server built without WithMetrics: it
@@ -24,6 +28,8 @@ type Recorder interface {
 type nopRecorder struct{}
 
 func (nopRecorder) WebhookDelivery(string, string) {}
+
+func (nopRecorder) CallerVerification(string) {}
 
 // Option configures a Server built by NewServer.
 type Option func(*Server)
@@ -54,6 +60,15 @@ func WithReadToken(token string) Option {
 	}
 }
 
+// WithCallers lets CI jobs call the /v1 routes with a credential c verifies,
+// each scoped to its repository, besides the static tokens. A nil c leaves
+// the static tokens alone.
+func WithCallers(c forge.CallerVerifier) Option {
+	return func(s *Server) {
+		s.callers = c
+	}
+}
+
 // WithPreviewTTL sets the TTL of the in-server sweep, which a preview's
 // expiresAt adds to its updatedAt; 0, the default, omits expiresAt. A
 // preview listed in preview.keep never has one.
@@ -79,6 +94,9 @@ type Server struct {
 	statusToken string
 	// readToken authenticates the GET /v1 routes, besides deployToken.
 	readToken string
+	// callers verifies the CI jobs' credentials on the /v1 routes, besides
+	// the static tokens; nil when there is no caller identity.
+	callers forge.CallerVerifier
 	// previewTTL is the in-server sweep's TTL, 0 when it does not expire
 	// previews.
 	previewTTL time.Duration
@@ -93,8 +111,10 @@ type Server struct {
 // NewServer returns the server of the webhooks webhooks parses, on
 // POST /webhooks/<webhooks.Name()> (no webhook route when webhooks is nil),
 // over the application services a (non-nil) and the forge f, configured by
-// opts. The deploy API is served only when deployToken is set,
-// and the read API when deployToken or the read token is.
+// opts. The read API is served when deployToken, the read token or the
+// caller identity is set, POST /v1/deploy when deployToken is set or the
+// caller identity allows deploys, and POST /v1/sync only when deployToken is
+// set.
 func NewServer(
 	a *app.App,
 	f forge.Forge,
@@ -124,14 +144,16 @@ func NewServer(
 	if s.statusToken != "" && s.app.HasStatus() {
 		r.With(requireBearer(s.statusToken)).Post(statusPath, s.handleStatusEvent)
 	}
-	if deployToken != "" || s.readToken != "" {
+	if s.readAPI() {
 		r.Route("/v1", func(r chi.Router) {
+			if s.DeployAPI() {
+				r.With(s.resolveBearer(s.tokens(callerDeployToken))).Post("/deploy", s.handleDeploy)
+			}
 			if deployToken != "" {
-				r.With(requireBearer(deployToken)).Post("/deploy", s.handleDeploy)
-				r.With(requireBearer(deployToken)).Post("/sync", s.handleSync)
+				r.With(s.resolveBearer(s.tokens(callerDeployToken))).Post("/sync", s.handleSync)
 			}
 			r.Group(func(r chi.Router) {
-				r.Use(requireBearer(s.readToken, deployToken))
+				r.Use(s.resolveBearer(s.tokens(callerReadToken, callerDeployToken)))
 				r.Get("/previews", s.handleListPreviews)
 				r.Get("/previews/{slug}", s.handleGetPreview)
 				r.Get("/previews/{slug}/wait", s.handleSlugWait)
@@ -141,6 +163,18 @@ func NewServer(
 	}
 	s.router = r
 	return s
+}
+
+// readAPI reports whether the GET /v1 routes are served: the deploy token,
+// the read token or the caller identity is set.
+func (s *Server) readAPI() bool {
+	return s.deployToken != "" || s.readToken != "" || s.callers != nil
+}
+
+// DeployAPI reports whether POST /v1/deploy is served: the deploy token is
+// set, or the caller identity allows deploys.
+func (s *Server) DeployAPI() bool {
+	return s.deployToken != "" || s.callers != nil && s.callers.DeployAllowed()
 }
 
 func (s *Server) Handler() http.Handler {

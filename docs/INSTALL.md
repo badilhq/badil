@@ -249,6 +249,32 @@ The example matches Argo CD's application controller, `system:serviceaccount:arg
 
 Check: `kubectl get validatingadmissionpolicy,validatingadmissionpolicybinding badil-namespace-guard` lists both. What a refused preview looks like: [Namespace guard](OPERATIONS.md#namespace-guard).
 
+### CI identity with GitHub Actions OIDC (optional)
+
+A service repo's GitHub Actions job can call `/v1` with its own GitHub Actions ID token instead of a shared token kept as a secret. badil verifies the token against GitHub's issuer and scopes the job to its repository: it lists and waits only on its repository's previews, deploys only its repository's services when deploys are on, and never syncs. `BADIL_READ_TOKEN` and `BADIL_DEPLOY_TOKEN` keep working, with full access. The rules: [OIDC callers](API.md#oidc-callers).
+
+1. Pick the audience: badil's public URL is recommended, e.g. `https://badil.example.com`. The job requests its token for this exact value.
+2. Set it on the release, with `ingress.api: true` so jobs reach `/v1`:
+
+   ```bash
+   helm upgrade badil oci://ghcr.io/badilhq/charts/badil -n badil --reuse-values \
+     --set config.githubOIDCAudience=https://badil.example.com \
+     --set ingress.api=true
+   ```
+
+   Add `--set config.githubOIDCDeploy=true` to let a job deploy its own repository's services through `POST /v1/deploy` (`GITHUB_OIDC_DEPLOY`). Settings: [Server environment variables](CONFIGURATION.md#server-environment-variables).
+3. Give each calling workflow, or the job, the permission to request an ID token:
+
+   ```yaml
+   permissions:
+     id-token: write
+     contents: read
+   ```
+
+A repository's job is accepted only when `badil.yaml` has a service on that repository, and the repository is in the App's installation: badil reads it from GitHub to check the token's `repository_id`.
+
+Check: `curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer not-a-token' https://badil.example.com/v1/previews` prints `401`, not `404`, and badil logs `caller rejected`.
+
 ## 7. Service repos
 
 - Create the `preview` label (or your custom `preview.label`) in each service repo, e.g. `gh label create preview --repo <owner>/<repo>`. Create any `preview:<name>` label yourself in each repo too: badil never creates labels.

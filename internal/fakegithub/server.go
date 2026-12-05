@@ -52,12 +52,15 @@ type Server struct {
 	tokens map[string]time.Time
 	// calls counts the API calls per route.
 	calls map[string]int
-	// nextID is the last id given to a pull request or a comment.
+	// nextID is the last id given to a repository, a pull request or a
+	// comment.
 	nextID int64
 }
 
 // repository is a repository of the mock, created on first use.
 type repository struct {
+	// id is the repository's id, given when it is created.
+	id          int64
 	owner, name string
 	pulls       map[int]*pullRequest
 	// roles are the collaborator roles set by lowercased login, or
@@ -137,12 +140,15 @@ func (s *Server) resetLocked() {
 	s.calls = map[string]int{}
 }
 
-// repo returns owner/name, created when missing. s.mu must be held.
+// repo returns owner/name, created with a new id when missing. s.mu must be
+// held.
 func (s *Server) repo(owner, name string) *repository {
 	key := strings.ToLower(owner + "/" + name)
 	r, ok := s.repos[key]
 	if !ok {
-		r = &repository{owner: owner, name: name, pulls: map[int]*pullRequest{}, roles: map[string]string{}}
+		r = &repository{
+			id: s.newID(), owner: owner, name: name, pulls: map[int]*pullRequest{}, roles: map[string]string{},
+		}
 		s.repos[key] = r
 	}
 	return r
@@ -155,7 +161,8 @@ func (s *Server) pull(owner, name string, number int) (*repository, *pullRequest
 	return r, r.pulls[number]
 }
 
-// newID returns a new pull request or comment id. s.mu must be held.
+// newID returns a new repository, pull request or comment id. s.mu must be
+// held.
 func (s *Server) newID() int64 {
 	s.nextID++
 	return s.nextID

@@ -292,7 +292,7 @@ func (s *Server) commentPull(w http.ResponseWriter, r *http.Request) {
 			PullRequestLinks: &gh.PullRequestLinks{HTMLURL: out.HTMLURL},
 		},
 		Comment:      &gh.IssueComment{Body: gh.Ptr(in.Body), User: &gh.User{Login: gh.Ptr(in.User)}},
-		Repo:         s.repoJSON(repo.owner, repo.name),
+		Repo:         s.repoJSON(repo),
 		Sender:       &gh.User{Login: gh.Ptr(in.User)},
 		Installation: &gh.Installation{ID: gh.Ptr(s.cfg.InstallationID)},
 	}
@@ -347,7 +347,7 @@ func (s *Server) pullEvent(repo *repository, pr *pullRequest, action, label stri
 		Action:       gh.Ptr(action),
 		Number:       gh.Ptr(pr.number),
 		PullRequest:  s.pullJSON(repo, pr),
-		Repo:         s.repoJSON(repo.owner, repo.name),
+		Repo:         s.repoJSON(repo),
 		Sender:       &gh.User{Login: gh.Ptr(pr.author)},
 		Installation: &gh.Installation{ID: gh.Ptr(s.cfg.InstallationID)},
 	}
@@ -373,7 +373,7 @@ func (s *Server) pushRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	repo := s.repo(r.PathValue("owner"), r.PathValue("repo"))
-	full := s.repoJSON(repo.owner, repo.name)
+	full := s.repoJSON(repo)
 	s.mu.Unlock()
 	ev := &gh.PushEvent{
 		Ref:     gh.Ptr(cmp.Or(in.Ref, defaultPushRef)),

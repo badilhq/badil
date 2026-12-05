@@ -44,9 +44,18 @@ func parsePRNumber(s string) (int, bool) {
 	return n, err == nil && n > 0
 }
 
+// handleDeploy answers POST /v1/deploy. An OIDC caller deploys only when the
+// caller identity allows it, only the services of its repository and never
+// a pull request from a fork.
 func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), deployTimeout)
 	defer cancel()
+
+	c := callerOf(ctx)
+	if c.oidc() && !s.callers.DeployAllowed() {
+		writeJSONError(ctx, w, http.StatusForbidden, "deploy over oidc is off")
+		return
+	}
 
 	var req api.DeployRequest
 	dec := json.NewDecoder(r.Body)
@@ -70,19 +79,23 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		slog.String("service", req.Service),
 		slog.String("commit_sha", req.CommitSha),
 		slog.String("pr_number", req.PRNumber),
-	)
+	).With(c.attrs()...)
 
-	out, err := s.app.Deploy(ctx, app.DeployRequest{
+	deploy := app.DeployRequest{
 		Service:        req.Service,
 		CommitSha:      req.CommitSha,
 		PRNumber:       prNumber,
 		WorkflowRunURL: req.WorkflowRunURL,
-	})
+	}
+	if c.oidc() {
+		deploy.CallerRepo = c.repo
+	}
+	out, err := s.app.Deploy(ctx, deploy)
 	if out.Slug != "" {
 		logger = logger.With(slog.String("slug", out.Slug))
 	}
 	if err != nil {
-		writeDeployError(ctx, logger, w, req.Service, out, err)
+		writeDeployError(ctx, logger, w, deploy, out, err)
 		return
 	}
 
@@ -96,11 +109,13 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(ctx, w, http.StatusOK, resp)
 }
 
-// writeDeployError answers err, the error of the app.Deploy of service whose
+// writeDeployError answers err, the error of the app.Deploy of req whose
 // outcome is out, and logs the failures that are not the caller's.
 func writeDeployError(
-	ctx context.Context, logger *slog.Logger, w http.ResponseWriter, service string, out app.DeployOutcome, err error,
+	ctx context.Context, logger *slog.Logger, w http.ResponseWriter, req app.DeployRequest, out app.DeployOutcome,
+	err error,
 ) {
+	service := req.Service
 	var catalogErr *app.CatalogReadError
 	if errors.As(err, &catalogErr) {
 		writeUpstreamError(ctx, logger, w, "fetch catalog", catalogErr.Err)
@@ -114,6 +129,16 @@ func writeDeployError(
 	if errors.Is(err, app.ErrServiceRepoNotOnForge) {
 		writeJSONError(ctx, w, http.StatusBadRequest,
 			fmt.Sprintf("service %s repo is not a repository of the forge", service))
+		return
+	}
+	if errors.Is(err, app.ErrServiceRepoNotCaller) {
+		writeJSONError(ctx, w, http.StatusForbidden,
+			fmt.Sprintf("repository %s may not deploy %s", req.CallerRepo, service))
+		return
+	}
+	var forkErr *app.ForkPullRequestError
+	if errors.As(err, &forkErr) {
+		writeJSONError(ctx, w, http.StatusForbidden, forkErr.Error())
 		return
 	}
 	var prErr *app.PullRequestReadError

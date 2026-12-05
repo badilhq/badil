@@ -113,6 +113,17 @@ func (a *App) Preview(ctx context.Context, slug string) (*PreviewView, error) {
 	return &PreviewView{Slug: slug, Values: vals, Catalog: catalog}, nil
 }
 
+// RepoHasService reports whether a service of badil.yaml has a repo the
+// forge parses to repo, compared ignoring case. A missing badil.yaml is an
+// empty catalog, without services; a catalog that can't be read is an error.
+func (a *App) RepoHasService(ctx context.Context, repo string) (bool, error) {
+	catalog, err := a.readCatalog(ctx)
+	if err != nil {
+		return false, err
+	}
+	return len(catalog.ServicesForRepo(a.forge.ParseRepoURL, repo)) > 0, nil
+}
+
 // PreviewStatus returns the status of the preview slug's entries, by name:
 // empty when the app has no status repository.
 func (a *App) PreviewStatus(slug string) map[string]preview.ServiceStatus {

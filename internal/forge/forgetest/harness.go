@@ -60,6 +60,17 @@ type Pushed struct {
 	Delivery *http.Request
 }
 
+// Credential is a caller credential the harness mints for its repository:
+// a credential of a CI job of Repo run by Actor. WrongAudience mints one for
+// another audience, Expired one that has expired and StaleRepoID one whose
+// repository ID is the forge's current ID of Repo plus 1.
+type Credential struct {
+	Actor         string
+	WrongAudience bool
+	Expired       bool
+	StaleRepoID   bool
+}
+
 // Harness is a forge adapter's side of the suite: the provider under test,
 // the repository it controls and the actions that arrange state on the
 // forge. Each action that makes the forge send a webhook returns that
@@ -100,4 +111,10 @@ type Harness interface {
 	// BadSignature returns a webhook delivery of the forge whose signature
 	// is wrong.
 	BadSignature(ctx context.Context) (*http.Request, error)
+	// MintCredential mints c, a caller credential for Repo. A harness whose
+	// forge has no caller identity returns ErrNotSupported.
+	MintCredential(ctx context.Context, c Credential) (string, error)
+	// StopIssuer makes the issuer of the caller credentials unreachable for
+	// the rest of the subtest.
+	StopIssuer(ctx context.Context) error
 }

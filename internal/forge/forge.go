@@ -24,6 +24,13 @@ var (
 	ErrNotFound = errors.New("forge: not found")
 	// ErrUnauthorized is a request the forge refused for its credentials.
 	ErrUnauthorized = errors.New("forge: unauthorized")
+	// ErrCallerInvalid is a caller credential that does not verify, for any
+	// reason: not a credential of the forge, a bad signature, another
+	// audience, expired, or a repository that does not match.
+	ErrCallerInvalid = errors.New("forge: caller credential rejected")
+	// ErrCallerUnavailable is a caller credential that could not be verified
+	// because the issuer or the forge could not be reached.
+	ErrCallerUnavailable = errors.New("forge: caller verification unavailable")
 )
 
 // Forge reads pull requests, upserts badil's comment on them and owns the
@@ -87,6 +94,27 @@ type Provider interface {
 	// GitUsername returns the basic-auth username of GITOPS_REPO_TOKEN when
 	// GITOPS_REPO_USERNAME is unset.
 	GitUsername() string
+	// Callers returns the forge's caller identity, the verifier of the CI
+	// jobs' credentials. The bool is false when it is not configured.
+	Callers() (CallerVerifier, bool)
+}
+
+// Caller is a verified CI job: the repository it runs for and the login
+// that ran it.
+type Caller struct {
+	// Repo is the repository's path, as the forge writes it.
+	Repo string
+	// Actor is the login that ran the job.
+	Actor string
+}
+
+// CallerVerifier verifies the credentials CI jobs present to badil's API.
+type CallerVerifier interface {
+	// VerifyCaller verifies credential and returns the job it names. Its
+	// errors wrap ErrCallerInvalid or ErrCallerUnavailable.
+	VerifyCaller(ctx context.Context, credential string) (Caller, error)
+	// DeployAllowed reports whether a verified caller may deploy.
+	DeployAllowed() bool
 }
 
 // PullRequest is the state of a pull request as read from the forge.

@@ -20,7 +20,9 @@ var _ forge.Provider = (*Forge)(nil)
 // NewFromSettings returns the GitHub forge of s, without reading the
 // environment or calling GitHub: the App of s, a client on the transport of
 // the installation s.InstallationID on the App's API base (App.Client) and
-// the repo and pull request URLs of s.WebURL.
+// the repo and pull request URLs of s.WebURL, and, when s.OIDCAudience is
+// set, the caller identity of the GitHub Actions ID tokens of s.OIDCIssuer,
+// which contacts the issuer only when it first verifies a token.
 func NewFromSettings(s Settings) (*Forge, error) {
 	app, err := NewApp(AppConfig{
 		AppID:         s.AppID,
@@ -31,7 +33,14 @@ func NewFromSettings(s Settings) (*Forge, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating github app: %w", err)
 	}
-	return New(app.Client(app.InstallationTransport(s.InstallationID)), app, s.InstallationID, s.WebURL)
+	f, err := New(app.Client(app.InstallationTransport(s.InstallationID)), app, s.InstallationID, s.WebURL)
+	if err != nil {
+		return nil, err
+	}
+	if s.OIDCAudience != "" {
+		f.callers = newCallerVerifier(s, f.gh)
+	}
+	return f, nil
 }
 
 // Name returns Name.

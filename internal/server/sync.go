@@ -16,8 +16,13 @@ import (
 // handleSync syncs every preview, or the one the body names, with badil.yaml,
 // waiting for the config sync guard, and answers with what it rewrote. A slug
 // that is empty or not its own Slugify form is refused before any gitops read.
+// An OIDC caller may not sync.
 func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	if callerOf(ctx).oidc() {
+		writeJSONError(ctx, w, http.StatusForbidden, "sync needs BADIL_DEPLOY_TOKEN")
+		return
+	}
 	var req api.SyncRequest
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
